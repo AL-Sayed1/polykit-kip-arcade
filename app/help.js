@@ -20,7 +20,7 @@
           blocks: [
             ['steps', [
               'Finish a Pomodoro focus session. Kip draws a game for your break from the ones you have unlocked.',
-              'Press {ui:Play Break Game}: it sits beside the Pomodoro button at the top, on Kip\'s card on Today, in the Pomodoro sheet and on the Pomodoro card. Desktop Kip offers it too.',
+              'Press {ui:Play Break Game}: {ui:Game} shows right after the Pomodoro button at the top, and the button is on Kip\'s card on Today, in the Pomodoro sheet and on the Pomodoro card. Desktop Kip offers it too.',
               'Choose a difficulty: {ui:Easy}, {ui:Normal} or {ui:Hard}, then press the start button. The game gives Kip XP when it ends.',
               'Press {key:Esc} or {key:P} to pause. When the break is over, Kip tells you so.',
             ]],

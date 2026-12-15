@@ -37,8 +37,11 @@ test('a finished focus session offers Play Break Game, in Pomodoro mode, and the
     const action = h.app.breakActions[0];
     assert.equal(action.key, 'kip-arcade:play');
     assert.equal(action.label, 'Play Break Game');
-    assert.equal(action.shortLabel, 'Game');
+    const game = () => h.topbarButtons().find((b) => b.id === 'play');
+    assert.deepEqual({ ...game(), hidden: undefined }, { id: 'play', label: 'Play Break Game', text: 'Game', tone: 'green', after: 'pomodoro', hidden: undefined });
+    assert.equal(game().hidden, true, 'the Game button waits for an earned break');
     await h.finishFocus();
+    assert.equal(game().hidden, false, 'Game shows next to the Pomodoro button in the break');
     const drawn = h.app.api.storage.get('breakGame');
     assert.ok(['coffee_drop', 'cup_shuffle', 'late_lecture'].includes(drawn), `only unlocked games are drawn (${drawn})`);
     await h.runBreakAction('play');
@@ -47,6 +50,7 @@ test('a finished focus session offers Play Break Game, in Pomodoro mode, and the
     assert.equal(h.app.api.storage.get('breakGame'), drawn, 'no re-roll in the same break');
     await h.endBreak();
     assert.equal(h.app.api.storage.get('breakGame'), null);
+    assert.equal(game().hidden, true, 'Game leaves the top bar when the break ends');
   } finally {
     await h.close();
   }

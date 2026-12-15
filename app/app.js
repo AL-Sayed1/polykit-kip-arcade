@@ -1,5 +1,5 @@
 // Kip's Break Arcade addon: opens the arcade over the whole window (api.stage), offers a game in each break a finished
-// focus session earns (api.pomodoro), gives Kip XP for break games and adds the arcade's rewards and cabinet frame to
+// focus session earns (api.pomodoro, and a Game button in the top bar with api.topbar), gives Kip XP for break games and adds the arcade's rewards and cabinet frame to
 // Kip (api.kip), and adds a hidden free-play menu to Spotlight. The games themselves live in arcade/ (window.KipArcade).
 PolyKitAddons.register('kip-arcade', async (api) => {
   'use strict';
@@ -143,11 +143,24 @@ PolyKitAddons.register('kip-arcade', async (api) => {
   api.pomodoro.addBreakAction({
     id: 'play',
     label: 'Play Break Game',
-    shortLabel: 'Game',
     title: 'Play a break game: Kip earns XP',
-    icon: GAME_ICON,
     run: playBreakGame,
   });
+  // The Game button in the top bar, right after the Pomodoro button, while an earned break is on.
+  const gameButton = api.topbar.addButton({
+    id: 'play',
+    label: 'Play Break Game',
+    text: 'Game',
+    description: 'Kip drew a CRT mini-game for this break. Playing it gives Kip XP.',
+    icon: GAME_ICON,
+    tone: 'green',
+    after: 'pomodoro',
+    hidden: true,
+    onClick: playBreakGame,
+  });
+  const showGameButton = (now) => gameButton.setHidden(!now.earnedBreak);
+  showGameButton(api.pomodoro.state());
+  api.pomodoro.onChange(showGameButton);
 
   // ---------------------------------------------------------------- Kip
   api.kip.addUnlocks([
@@ -170,7 +183,7 @@ PolyKitAddons.register('kip-arcade', async (api) => {
   });
 
   api.kip.addLines('pomodoroBreak', [
-    'Break time! Want a quick game? Play Break Game is on the Pomodoro button.',
+    'Break time! Want a quick game? Game is right next to the Pomodoro button.',
     'Five minutes is exactly one round of Coffee Drop. Just saying.',
   ]);
   const titleOf = (gameId) => (Arcade.GAMES || []).find((g) => g.id === gameId)?.title || 'the arcade';

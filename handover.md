@@ -40,7 +40,8 @@ Only through the public addon API. The members it relies on, all from PolyKit 3.
 | API | Used for |
 | --- | --- |
 | `api.stage.open({ label, html, fullScreen, onDismiss, onClose, onFullScreenChange })` | The arcade's window. `onDismiss` returns false while a game is being played, so Escape reaches the game (it pauses) instead of closing the arcade. The game's own Full Screen button calls `stage.setFullScreen()`; the choice is saved as `fullScreen`. |
-| `api.pomodoro.addBreakAction({ id: 'play', label: 'Play Break Game', shortLabel: 'Game', icon, run })` | The button PolyKit shows in an earned break: on the topbar's Pomodoro button, on Kip's card, in the Pomodoro sheet and Today's Pomodoro card, and offered by desktop Kip. |
+| `api.pomodoro.addBreakAction({ id: 'play', label: 'Play Break Game', title, run })` | The button PolyKit shows in an earned break: on Kip's card, in the Pomodoro sheet and Today's Pomodoro card, and offered by desktop Kip. |
+| `api.topbar.addButton({ id: 'play', label, text: 'Game', icon, tone: 'green', after: 'pomodoro', hidden: true, onClick })` | The Game button in the top bar, right after the Pomodoro button. The addon shows it from `api.pomodoro.onChange` while `earnedBreak` is true and hides it otherwise. |
 | `api.pomodoro.onChange(fn(now, before))` | `earnedBreak` turning true draws the break game (`breakGame`). A break turning into focus clears it and, during a break game, calls `controller.notifyBreakOver()`. |
 | `api.kip.progress()` | Kip's level: which games and frames are unlocked. |
 | `api.kip.appearance()` + `parts.kipLook` | Kip in the games wears the screen colour and accessories picked for him in PolyKit. |
