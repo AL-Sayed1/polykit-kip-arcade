@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: addon
       - name: Get PolyKit's pkaddon tool
         uses: actions/checkout@v4
         with:
@@ -22,6 +24,6 @@ jobs:
         with:
           node-version: 22
       - name: Check the addon
-        run: node polykit/ai-skill/skills/polykit-addon/scripts/pkaddon.js check .
+        run: node polykit/ai-skill/skills/polykit-addon/scripts/pkaddon.js check addon
       - name: Test the addon
-        run: node polykit/ai-skill/skills/polykit-addon/scripts/pkaddon.js test .
+        run: node polykit/ai-skill/skills/polykit-addon/scripts/pkaddon.js test addon

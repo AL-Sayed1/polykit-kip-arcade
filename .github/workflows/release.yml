@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: addon
       - name: Get PolyKit's pkaddon tool
         uses: actions/checkout@v4
         with:
@@ -29,12 +31,13 @@ jobs:
           node-version: 22
       - name: Check, test and pack
         run: |
+          # PolyKit is checked out beside the addon, not inside it, so pack leaves it out.
           PK=polykit/ai-skill/skills/polykit-addon/scripts/pkaddon.js
-          node "$PK" check .
-          node "$PK" test .
-          node "$PK" pack .
-          VERSION=$(node -p "require('./addon.json').version")
-          cp "dist/kip-arcade-${VERSION}.pkaddon" kip-arcade.pkaddon
+          node "$PK" check addon
+          node "$PK" test addon
+          node "$PK" pack addon
+          VERSION=$(node -p "require('./addon/addon.json').version")
+          cp "addon/dist/kip-arcade-${VERSION}.pkaddon" kip-arcade.pkaddon
           echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
       - name: Make the release
         env:
@@ -42,8 +45,9 @@ jobs:
           DRAFT: ${{ inputs.draft }}
         run: |
           TAG="v${VERSION}"
-          NOTES=".github/release-notes/${TAG}.md"
+          NOTES="addon/.github/release-notes/${TAG}.md"
           [ -f "$NOTES" ] || { echo "::error::Missing $NOTES"; exit 1; }
+          export GH_REPO="${{ github.repository }}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" kip-arcade.pkaddon --clobber
             gh release edit "$TAG" --notes-file "$NOTES"
