@@ -1,0 +1,1106 @@
+/* ==========================================================================
+   KIP'S BREAK ARCADE (WARM-STUDIO CRT MINI-GAMES)
+   ========================================================================== */
+.kip-arcade-modal {
+  padding: 16px;
+  background: var(--bg-surface);
+  width: min(740px, 95vw);
+  max-width: 95vw;
+}
+
+.kip-arcade-modal:has(.is-wide-stage) {
+  width: min(960px, 96vw);
+}
+
+.kip-arcade-crt-shell {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.kip-arcade-kip-zoom-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 46% 50%, #241913 0%, #0B0806 100%);
+  border-radius: 0;
+  overflow: hidden;
+  pointer-events: all;
+  animation: kip-arcade-overlay-fade 1580ms ease forwards;
+}
+
+.kip-arcade-kip-zoom-stage {
+  width: min(88vw, 960px, calc(78vh * 360 / 214));
+  aspect-ratio: 360 / 214;
+  transform-origin: 45.56% 52.34%;
+  animation: kip-arcade-screen-zoom 1550ms cubic-bezier(0.32, 0.04, 0.2, 1) forwards;
+}
+
+.kip-arcade-kip-zoom-stage svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.kip-arcade-kip-zoom-caption {
+  position: fixed;
+  bottom: 5vh;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #FFBE55;
+  text-shadow: 0 0 10px rgba(255, 190, 85, 0.5);
+  white-space: nowrap;
+}
+
+@keyframes kip-arcade-screen-zoom {
+  0% {
+    transform: scale(0.96);
+    filter: brightness(0.95);
+  }
+  28% {
+    transform: scale(1.04);
+    filter: brightness(1.06);
+  }
+  52% {
+    transform: scale(1.18);
+    filter: brightness(1.22);
+  }
+  100% {
+    transform: scale(5.8);
+    filter: brightness(1.65);
+  }
+}
+
+@keyframes kip-arcade-overlay-fade {
+  0%, 78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.kip-arcade-tier-icon-canvas {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.kip-arcade-cabinet-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.kip-arcade-quip-bar {
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: #1B1510;
+  border: 1px solid rgba(224, 145, 50, 0.28);
+  color: #FFCA70;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.kip-arcade-stage {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 10px;
+  border-radius: 12px;
+  background: #110C08;
+  border: 2px solid #4A271B;
+  box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.55);
+}
+
+.kip-arcade-stage-mount {
+  position: relative;
+  z-index: calc(1 + 1);
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.kip-arcade-crt-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: calc(1 + 5);
+  border-radius: inherit;
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 224, 180, 0.025) 0px,
+      rgba(255, 224, 180, 0.025) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(ellipse at center, transparent 58%, rgba(8, 5, 3, 0.36) 100%);
+  box-shadow: inset 0 0 28px rgba(255, 190, 85, 0.07);
+}
+
+.kip-arcade-crt-overlay.is-flair-phosphor_mint {
+  background:
+    repeating-linear-gradient(
+      0deg,
+      rgba(124, 242, 184, 0.03) 0px,
+      rgba(124, 242, 184, 0.03) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(ellipse at center, transparent 56%, rgba(4, 18, 12, 0.4) 100%);
+  box-shadow: inset 0 0 28px rgba(124, 242, 184, 0.1);
+}
+
+.kip-arcade-crt-overlay.is-flair-sunset_gold {
+  box-shadow: inset 0 0 34px rgba(255, 175, 70, 0.16);
+}
+
+.kip-arcade-crt-overlay.is-flair-starlight {
+  box-shadow: inset 0 0 34px rgba(132, 217, 255, 0.14);
+}
+
+.kip-arcade-crt-shell.is-flair-phosphor_mint {
+  border-color: rgba(124, 242, 184, 0.45);
+}
+
+.kip-arcade-crt-shell.is-flair-sunset_gold {
+  border-color: rgba(255, 190, 85, 0.62);
+}
+
+.kip-arcade-crt-shell.is-flair-starlight {
+  border-color: rgba(132, 217, 255, 0.55);
+}
+
+.kip-arcade-crt-canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 190, 85, 0.24);
+  cursor: pointer;
+}
+
+.kip-arcade-crt-canvas.is-wide-runner {
+  width: 100%;
+  max-width: 880px;
+}
+
+.kip-arcade-controls-hint {
+  font-size: 11px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.kip-arcade-result-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border-strong);
+}
+
+.kip-arcade-result-summary {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* Secret Arcade Menu */
+.kip-arcade-menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.kip-arcade-game-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.kip-arcade-game-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.kip-arcade-best-label {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.kip-arcade-game-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.kip-arcade-game-desc {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  flex: 1;
+}
+
+/* Coffee Drop Side Panel */
+.kip-arcade-coffee-layout {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.kip-arcade-coffee-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 130px;
+  color: #F4EFE8;
+}
+
+.kip-arcade-next-box,
+.kip-arcade-tier-chain {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #1A130D;
+  border: 1px solid rgba(255, 190, 85, 0.2);
+}
+
+.kip-arcade-mini-kicker {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #B3A89C;
+  margin-bottom: 4px;
+}
+
+.kip-arcade-next-pill {
+  font-size: 12px;
+  font-weight: 700;
+  color: #FFBE55;
+}
+
+.kip-arcade-tier-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #DFD6CA;
+  line-height: 1.5;
+}
+
+.kip-arcade-tier-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1.5px solid;
+  flex-shrink: 0;
+}
+
+/* Signal Untangle Circuit Board */
+.kip-arcade-circuit-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.kip-arcade-circuit-meta {
+  display: flex;
+  gap: 8px;
+}
+
+.kip-arcade-circuit-arena {
+  --tile-sz: var(--tile-base, 48px);
+  --tile-gap: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.kip-arcade-circuit-node {
+  /* line up with the row the power runs through */
+  transform: translateY(calc(var(--row-shift, 0) * (var(--tile-sz) + var(--tile-gap))));
+  width: 46px;
+  height: 54px;
+  border-radius: 8px;
+  background: #1C140E;
+  border: 1.5px solid #6A4426;
+  color: #FFBE55;
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.kip-arcade-circuit-node.is-source {
+  border-color: #FFBE55;
+  box-shadow: 0 0 10px rgba(255, 190, 85, 0.32);
+}
+
+.kip-arcade-circuit-node.is-kip.is-solved {
+  border-color: #6FB07F;
+  color: #7AE099;
+  box-shadow: 0 0 14px rgba(111, 176, 127, 0.45);
+}
+
+.kip-arcade-kip-mini-face {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.kip-arcade-circuit-board {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 5), var(--tile-sz));
+  gap: var(--tile-gap);
+  padding: 6px;
+  border-radius: 9px;
+  background: #1A130D;
+  border: 1px solid rgba(255, 190, 85, 0.22);
+}
+
+.kip-arcade-circuit-tile {
+  width: var(--tile-sz);
+  height: var(--tile-sz);
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid #3A2A1E;
+  background: #120D09;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.kip-arcade-circuit-tile:hover,
+.kip-arcade-circuit-tile.is-cursor {
+  border-color: #FFBE55;
+  background: #221810;
+}
+
+.kip-arcade-circuit-tile.is-powered {
+  border-color: rgba(255, 190, 85, 0.72);
+  box-shadow: inset 0 0 8px rgba(255, 190, 85, 0.2);
+}
+
+.kip-arcade-circuit-svg {
+  width: 100%;
+  height: 100%;
+  transition: transform 120ms ease;
+}
+
+/* Lo-Fi Tapper */
+.kip-arcade-lofi-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.kip-arcade-lofi-pads {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: 100%;
+  max-width: 480px;
+}
+
+.kip-arcade-lofi-pads.is-lanes-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* Per-Game Main Menu */
+.kip-arcade-game-menu {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #140F0B;
+  border: 1px solid rgba(255, 190, 85, 0.24);
+  color: #F4EFE8;
+}
+
+.kip-arcade-menu-top-split {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+
+@media (max-width: 560px) {
+  .kip-arcade-menu-top-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.kip-arcade-menu-card {
+  padding: 11px 12px;
+  border-radius: 9px;
+  background: #1C140E;
+  border: 1px solid rgba(255, 190, 85, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.kip-arcade-diff-row,
+.kip-arcade-choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kip-arcade-diff-btn,
+.kip-arcade-choice-btn {
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 190, 85, 0.25);
+  background: #140F0B;
+  color: #DFD6CA;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.kip-arcade-diff-btn:hover,
+.kip-arcade-choice-btn:hover {
+  border-color: rgba(255, 190, 85, 0.6);
+  color: #F6F1EA;
+}
+
+.kip-arcade-diff-btn.is-active,
+.kip-arcade-choice-btn.is-active {
+  background: rgba(224, 145, 50, 0.22);
+  border-color: #FFBE55;
+  color: #FFBE55;
+}
+
+.kip-arcade-diff-summary {
+  font-size: 11.5px;
+  color: #C7BBB0;
+  line-height: 1.4;
+}
+
+.kip-arcade-menu-best-card {
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.kip-arcade-menu-best-score {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #FFBE55;
+}
+
+.kip-arcade-menu-best-sub {
+  font-size: 11px;
+  color: #B3A89C;
+}
+
+.kip-arcade-custom-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.kip-arcade-menu-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.kip-arcade-lofi-pad {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 190, 85, 0.35);
+  background: #1E1610;
+  color: #FFBE55;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 90ms ease, border-color 90ms ease, box-shadow 90ms ease;
+}
+
+.kip-arcade-lofi-pad:hover,
+.kip-arcade-lofi-pad:active,
+.kip-arcade-lofi-pad.is-pressed {
+  background: #2C2016;
+  border-color: #FFBE55;
+  box-shadow: 0 0 10px rgba(255, 190, 85, 0.25);
+}
+
+/* Coffee Drop Mystery Discoveries */
+.kip-arcade-tier-row.is-mystery {
+  opacity: 0.62;
+  color: #9E9286;
+}
+
+.kip-arcade-tier-mystery {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px dashed rgba(255, 190, 85, 0.36);
+  background: rgba(255, 190, 85, 0.06);
+  color: #FFBE55;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Personalized Per-Game Menu Hero Themes */
+.kip-arcade-hero-banner {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 190, 85, 0.28);
+  background: linear-gradient(135deg, #24170E 0%, #140E09 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 180, 0.08);
+}
+
+.kip-arcade-hero-backdrop-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.24;
+  background-image:
+    linear-gradient(to right, rgba(255, 190, 85, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 190, 85, 0.14) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.kip-arcade-hero-left {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kip-arcade-hero-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 700;
+  color: #FFF6EA;
+  letter-spacing: -0.01em;
+}
+
+.kip-arcade-hero-stage-art {
+  position: relative;
+  z-index: 1;
+  width: auto;
+  height: auto;
+  gap: 10px;
+}
+
+.kip-arcade-hero-stage-art .kip-arcade-hero-svg {
+  width: 112px;
+  height: 58px;
+}
+
+.kip-arcade-warm-kip-svg {
+  display: block;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+}
+
+.kip-arcade-hero-banner.is-hero-shuffle {
+  background: linear-gradient(135deg, #26140F 0%, #160D0B 100%);
+  border-color: rgba(201, 85, 46, 0.45);
+}
+
+.kip-arcade-hero-banner.is-hero-signal {
+  background: linear-gradient(135deg, #101E20 0%, #0D1415 100%);
+  border-color: rgba(88, 178, 186, 0.42);
+}
+
+.kip-arcade-hero-banner.is-hero-runner {
+  background: linear-gradient(135deg, #21161C 0%, #120D10 100%);
+  border-color: rgba(224, 145, 50, 0.38);
+}
+
+.kip-arcade-hero-banner.is-hero-lofi {
+  background: linear-gradient(135deg, #1D1521 0%, #120E15 100%);
+  border-color: rgba(169, 132, 201, 0.42);
+}
+
+.kip-arcade-hero-art {
+  flex-shrink: 0;
+  width: 158px;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kip-arcade-hero-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.kip-arcade-hero-coffee-art {
+  gap: 6px;
+}
+
+.kip-arcade-hero-sprite {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45));
+}
+
+.kip-arcade-hero-sprite.is-center {
+  width: 40px;
+  height: 40px;
+}
+
+.kip-arcade-hero-arrow {
+  font-size: 13px;
+  font-weight: 700;
+  color: #B8ACA0;
+}
+
+.kip-arcade-hero-mystery {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1.5px dashed rgba(255, 190, 85, 0.65);
+  background: rgba(255, 190, 85, 0.1);
+  color: #FFBE55;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.kip-arcade-hero-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.kip-arcade-hero-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #FFBE55;
+}
+
+.kip-arcade-hero-lead {
+  font-size: 13px;
+  font-weight: 600;
+  color: #F4EFE8;
+  line-height: 1.4;
+}
+
+@media (max-width: 560px) {
+  .kip-arcade-hero-banner {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+/* Pause Overlay & Break-Over Banner */
+.kip-arcade-pause-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: calc(10 + 15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 8, 6, 0.84);
+  backdrop-filter: blur(4px);
+  border-radius: 12px;
+}
+
+.kip-arcade-pause-card {
+  width: min(90%, 340px);
+  padding: 20px;
+  border-radius: 12px;
+  background: #1C140E;
+  border: 1px solid rgba(255, 190, 85, 0.35);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  text-align: center;
+  color: #F6F1EA;
+}
+
+.kip-arcade-pause-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.kip-arcade-break-over-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: rgba(223, 100, 73, 0.16);
+  border: 1px solid rgba(223, 100, 73, 0.52);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.kip-arcade-break-over-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+/* Unpause 3s Countdown, In-Character Kip Break Bubble & True Fullscreen */
+.kip-arcade-countdown-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: calc(10 + 14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: rgba(12, 9, 7, 0.72);
+  backdrop-filter: blur(2px);
+  border-radius: 12px;
+}
+
+.kip-arcade-countdown-num {
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1;
+  color: #FFBE55;
+  text-shadow: 0 0 24px rgba(255, 190, 85, 0.65);
+}
+
+.kip-arcade-countdown-num.is-tick {
+  animation: kip-arcade-countdown-pop 0.35s var(--ease-spring);
+}
+
+.kip-arcade-countdown-sub {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #DFD6CA;
+}
+
+@keyframes kip-arcade-countdown-pop {
+  0% { transform: scale(1.35); opacity: 0.65; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.kip-arcade-kip-break-bubble {
+  position: relative;
+  z-index: calc(10 + 12);
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: min(94%, 440px);
+  animation: kip-arcade-bubble-rise 0.35s var(--ease-spring);
+}
+
+.kip-arcade-kip-break-bubble.is-anchored-onscreen {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.kip-arcade-kip-break-bubble.is-anchored-onscreen.is-game-late_lecture {
+  top: 78px;
+  left: 18px;
+  transform: none;
+}
+
+.kip-arcade-kip-break-bubble.is-anchored-onscreen.is-game-signal_untangle {
+  top: 74px;
+  left: auto;
+  right: 16px;
+  transform: none;
+}
+
+.kip-arcade-kip-break-bubble.is-kip-popin {
+  position: absolute;
+  bottom: 18px;
+  left: 16px;
+}
+
+.kip-arcade-kip-popin-avatar {
+  flex-shrink: 0;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(20, 15, 11, 0.9);
+  border: 1px solid rgba(255, 190, 85, 0.35);
+}
+
+.kip-arcade-kip-speech-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: #1C140E;
+  border: 1.5px solid rgba(255, 190, 85, 0.65);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.62);
+  color: #F6F1EA;
+}
+
+.kip-arcade-kip-speech-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.kip-arcade-kip-speech-text {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #F6F1EA;
+}
+
+.kip-arcade-kip-speech-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+@keyframes kip-arcade-bubble-rise {
+  0% { transform: translateY(14px) scale(0.95); opacity: 0; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+.kip-arcade-kip-break-bubble.is-anchored-onscreen:not(.is-game-late_lecture):not(.is-game-signal_untangle) {
+  animation-name: kip-arcade-bubble-rise-centered;
+}
+
+@keyframes kip-arcade-bubble-rise-centered {
+  0% { transform: translate(-50%, 14px) scale(0.95); opacity: 0; }
+  100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+}
+
+/* True Fullscreen Dedicated Arcade Mode */
+.kip-arcade-page.is-fullscreen {
+  padding: 0 !important;
+  inset: 0;
+  background: #0B0806;
+  backdrop-filter: none;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-modal {
+  width: 100vw !important;
+  max-width: 100vw !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  border-radius: 0 !important;
+  border: none !important;
+  padding: 12px 20px !important;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: stretch;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 42%, #1C140E 0%, #0B0806 100%);
+}
+
+.kip-arcade-page.is-fullscreen #kip-arcade-cabinet-host {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-crt-shell {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  gap: 10px;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-game-menu {
+  flex: 1;
+  min-height: 0;
+  width: min(980px, 100%);
+  margin: 0 auto;
+  overflow-y: auto;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-stage {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-height: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-stage-mount {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-crt-canvas {
+  width: auto;
+  height: min(76vh, 760px);
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-crt-canvas.is-wide-runner {
+  width: min(94vw, 1380px);
+  height: auto;
+  max-height: 78vh;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-coffee-layout {
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  flex-wrap: nowrap;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-coffee-layout .kip-arcade-crt-canvas {
+  width: auto;
+  height: min(78vh, 760px);
+  max-height: 78vh;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-coffee-side {
+  min-width: 190px;
+  gap: 14px;
+  transform: scale(1.08);
+  transform-origin: left center;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-circuit-wrap {
+  height: 100%;
+  justify-content: center;
+  gap: 18px;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-circuit-meta {
+  transform: scale(1.16);
+  margin-bottom: 4px;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-circuit-arena {
+  --tile-sz: clamp(58px, calc(62vh / var(--rows, 4)), 122px);
+  --tile-gap: clamp(6px, 0.8vw, 10px);
+  gap: 22px;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-circuit-node {
+  width: clamp(68px, 7vw, 108px);
+  height: clamp(78px, 8vw, 120px);
+  font-size: clamp(12px, 1.4vw, 16px);
+  border-radius: 12px;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-circuit-node svg {
+  width: clamp(58px, 6vw, 88px);
+  height: auto;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-circuit-board {
+  padding: clamp(10px, 1.2vw, 16px);
+  border-radius: 14px;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-lofi-wrap {
+  width: 100%;
+  max-width: 780px;
+  height: 100%;
+  justify-content: center;
+  gap: 14px;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-lofi-wrap .kip-arcade-crt-canvas {
+  width: min(100%, 720px);
+  height: auto;
+  max-height: 64vh;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-lofi-pads {
+  max-width: 720px;
+}
+
+.kip-arcade-page.is-fullscreen .kip-arcade-pause-overlay,
+.kip-arcade-page.is-fullscreen .kip-arcade-countdown-overlay {
+  border-radius: 0;
+}
+
+.kip-arcade-menu-card.is-locked-out .kip-arcade-mini-kicker,
+.kip-arcade-menu-card.is-locked-out .kip-arcade-choice-row {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+.kip-arcade-choice-btn:disabled {
+  cursor: not-allowed;
+}

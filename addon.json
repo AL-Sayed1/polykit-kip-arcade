@@ -1,0 +1,44 @@
+{
+  "id": "kip-arcade",
+  "name": "Kip's Break Arcade",
+  "version": "1.0.0",
+  "description": "Five quick CRT mini-games for your study breaks: Coffee Drop, Espresso Cup Shuffle, Late to Lecture, Lo-Fi Beat Tapper and Untangle Kip's Signal.",
+  "author": "AL-Sayed1",
+  "homepage": "https://github.com/AL-Sayed1/polykit-kip-arcade",
+  "polykit": ">=3.0.5",
+  "renderer": {
+    "scripts": [
+      "arcade/catalog.js",
+      "arcade/registry.js",
+      "arcade/stats.js",
+      "arcade/audio.js",
+      "arcade/art.js",
+      "arcade/kipSprites.js",
+      "arcade/games/coffeeDrop.js",
+      "arcade/games/cupShuffle.js",
+      "arcade/games/signalUntangle.js",
+      "arcade/games/lateLecture.js",
+      "arcade/lofiMusic.js",
+      "arcade/games/lofiTapper.js",
+      "arcade/menuHero.js",
+      "arcade/core.js",
+      "arcade/index.js",
+      "app/help.js",
+      "app/showcase.js",
+      "app/app.js"
+    ],
+    "styles": [
+      "styles/arcade.css",
+      "styles/page.css",
+      "styles/showcase.css"
+    ]
+  },
+  "shortcuts": [
+    {
+      "name": "open",
+      "label": "Open Kip's Break Arcade",
+      "keys": "",
+      "view": "kip-arcade"
+    }
+  ]
+}

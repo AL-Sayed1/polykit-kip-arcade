@@ -1,0 +1,138 @@
+/* Kip's Break Arcade addon: the "coffee-drop" Help demo (app/showcase.js). Drawn like the arcade's
+   Coffee Drop menu and tank (styles/arcade.css); every moving part is placed from JS per frame. */
+@scope (.kip-arcade-sd) {
+  :scope { font-family: var(--font-sans); color: var(--text-primary); }
+  .kip-arcade-sd-world {
+    position: absolute; inset: 0; overflow: hidden;
+    background: radial-gradient(ellipse 70% 60% at 50% 100%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%), #0B0806;
+  }
+  /* buttons, as .btn / .btn-primary / .btn-ghost / .btn-xs */
+  .kip-arcade-sd-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 26px; padding: 0 12px;
+    border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg-elevated);
+    color: var(--text-primary); font-size: 11.5px; font-weight: 600; white-space: nowrap;
+    transition: transform 160ms var(--ease-spring), box-shadow 160ms ease, border-color 160ms ease;
+  }
+  .kip-arcade-sd-btn.is-xs { height: 21px; padding: 0 8px; border-radius: 6px; font-size: 10px; }
+  .kip-arcade-sd-btn.is-primary { border-color: var(--accent); background: var(--accent); color: var(--accent-on); }
+  .kip-arcade-sd-btn.is-ghost { border-color: transparent; background: transparent; color: var(--text-secondary); }
+  .kip-arcade-sd-btn.is-hot { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); transform: translateY(-1px); }
+  .kip-arcade-sd-btn svg { flex: none; }
+
+  /* the pointer */
+  .kip-arcade-sd-cursor {
+    position: absolute; left: -4px; top: -2px; z-index: 30; width: 22px; height: 22px;
+    transform-origin: 4px 2px; will-change: transform;
+  }
+  .kip-arcade-sd-cursor svg {
+    position: relative; display: block; fill: #F6F1EA; stroke: color-mix(in srgb, black 85%, transparent);
+    stroke-width: 1.3; stroke-linejoin: round;
+    filter: drop-shadow(0 2px 3px color-mix(in srgb, black 40%, transparent));
+  }
+  .kip-arcade-sd-ring {
+    position: absolute; left: -10px; top: -12px; width: 28px; height: 28px; border: 2px solid var(--accent);
+    border-radius: 50%; opacity: 0;
+  }
+  .kip-arcade-sd-spark {
+    position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 2px; background: var(--accent);
+    box-shadow: 0 0 8px var(--accent); opacity: 0;
+  }
+  .kip-arcade-sd-spark:nth-child(3n + 1) {
+    left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 0; background: #FFBE55;
+    clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  }
+  .kip-arcade-sd-spark:nth-child(3n + 2) { left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; }
+
+  .kip-arcade-sd-modal {
+    position: absolute; left: 92px; top: 46px; display: flex; flex-direction: column; gap: 10px; width: 536px;
+    height: 352px; padding: 14px; border: 1px solid var(--border-medium); border-radius: 16px;
+    background: var(--bg-surface); box-shadow: var(--shadow-sheet); 
+  }
+  .kip-arcade-sd-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .kip-arcade-sd-mode { margin-bottom: 2px; color: var(--accent); font: 700 8.5px var(--font-mono); letter-spacing: 0.08em; }
+  .kip-arcade-sd-name { font-family: var(--font-display); font-size: 19px; font-weight: 700; }
+  .kip-arcade-sd-topbtns { display: flex; gap: 6px; }
+  .kip-arcade-sd-panel { position: relative; flex: 1; overflow: hidden; border-radius: 12px; background: #191311; color: #DFD6CA; }
+  .kip-arcade-sd-menu,
+  .kip-arcade-sd-game { position: absolute; inset: 0; display: flex; padding: 12px; }
+  .kip-arcade-sd-menu { flex-direction: column; gap: 10px; }
+  .kip-arcade-sd-game { align-items: center; justify-content: center; gap: 22px; opacity: 0; }
+  .kip-arcade-sd-hero {
+    position: relative; display: flex; align-items: center; gap: 14px; padding: 13px 16px; overflow: hidden;
+    border: 1px solid color-mix(in srgb, #FFBE55 28%, transparent); border-radius: 12px;
+    background: linear-gradient(135deg, #261814, #191311);
+  }
+  .kip-arcade-sd-grid {
+    position: absolute;
+    inset: 0;
+    opacity: 0.24;
+    background-image:
+      linear-gradient(to right, color-mix(in srgb, #FFBE55 14%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in srgb, #FFBE55 14%, transparent) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+  .kip-arcade-sd-hero-copy { position: relative; display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; }
+  .kip-arcade-sd-kick { color: #FFBE55; font: 700 8.5px var(--font-mono); letter-spacing: 0.08em; }
+  .kip-arcade-sd-title { color: #F6F1EA; font-family: var(--font-display); font-size: 20px; font-weight: 700; }
+  .kip-arcade-sd-lead { color: #F6F1EA; font-size: 11px; font-weight: 600; }
+  .kip-arcade-sd-art { position: relative; display: flex; align-items: center; gap: 6px; color: #A99E92; font-weight: 700; }
+  .kip-arcade-sd-art img { width: 32px; height: 32px; object-fit: contain; filter: drop-shadow(0 2px 6px color-mix(in srgb, black 45%, transparent)); }
+  .kip-arcade-sd-art img.is-big { width: 40px; height: 40px; }
+  .kip-arcade-sd-art i {
+    display: grid; place-items: center; width: 32px; height: 32px;
+    border: 1.5px dashed color-mix(in srgb, #FFBE55 65%, transparent); border-radius: 50%;
+    background: color-mix(in srgb, #FFBE55 10%, transparent); color: #FFBE55;
+    font: 700 14px var(--font-mono);
+  }
+  .kip-arcade-sd-split { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
+  .kip-arcade-sd-box {
+    display: flex; flex-direction: column; gap: 6px; padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, #FFBE55 16%, transparent); border-radius: 9px;
+    background: #201A17;
+  }
+  .kip-arcade-sd-mini { color: #A99E92; font: 700 8px var(--font-mono); letter-spacing: 0.06em; }
+  .kip-arcade-sd-diffs { display: flex; gap: 6px; }
+  .kip-arcade-sd-diffs b {
+    padding: 5px 11px; border: 1px solid color-mix(in srgb, #FFBE55 25%, transparent); border-radius: 7px;
+    background: #191311; color: #DFD6CA; font-size: 10.5px;
+  }
+  .kip-arcade-sd-diffs b.is-on { border-color: #FFBE55; background: color-mix(in srgb, #E09132 22%, transparent); color: #FFBE55; }
+  .kip-arcade-sd-note { color: #A99E92; font-size: 10px; }
+  .kip-arcade-sd-best { color: #FFBE55; font: 700 24px var(--font-mono); line-height: 1.1; }
+  .kip-arcade-sd-foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; color: #A99E92; font: 500 10px var(--font-mono); }
+
+  /* Coffee Drop: its tank and score */
+  .kip-arcade-sd-tank {
+    position: relative; flex: none; border: 2px solid color-mix(in srgb, #FFBE55 32%, transparent);
+    border-top-color: transparent; border-radius: 4px 4px 14px 14px;
+    background: linear-gradient(180deg, transparent, color-mix(in srgb, #E09132 12%, transparent));
+  }
+  .kip-arcade-sd-piece { position: absolute; left: 0; top: 0; object-fit: contain; filter: drop-shadow(0 2px 4px color-mix(in srgb, black 50%, transparent)); }
+  .kip-arcade-sd-guide {
+    position: absolute; left: 0; top: 30px; bottom: 0;
+    border-left: 1.5px dashed color-mix(in srgb, #FFBE55 45%, transparent); opacity: 0;
+  }
+  .kip-arcade-sd-sparks { position: absolute; inset: 0; }
+  .kip-arcade-sd-sparks .is-big { width: 10px; height: 10px; }
+  .kip-arcade-sd-hud { position: relative; display: flex; flex-direction: column; gap: 10px; width: 130px; }
+  .kip-arcade-sd-hud > div:not(.kip-arcade-sd-combo) {
+    display: flex; flex-direction: column; gap: 3px; padding: 8px 11px;
+    border: 1px solid color-mix(in srgb, #FFBE55 16%, transparent); border-radius: 9px;
+    background: #201A17;
+  }
+  .kip-arcade-sd-hud span { color: #A99E92; font: 700 8px var(--font-mono); letter-spacing: 0.08em; }
+  .kip-arcade-sd-hud b { color: #F6F1EA; font: 700 18px var(--font-mono); }
+  .kip-arcade-sd-hud img { width: 26px; height: 26px; object-fit: contain; }
+  .kip-arcade-sd-score { display: inline-block; transform-origin: 0 60%; transition: transform 300ms var(--ease-spring), color 200ms ease; }
+  .kip-arcade-sd-score.is-bump { color: #FFBE55; transform: scale(1.3); }
+  .kip-arcade-sd-combo {
+    position: absolute; left: -6px; top: -30px; padding: 3px 9px; border-radius: 999px; background: #E09132;
+    color: #191311; font: 800 10px var(--font-mono); letter-spacing: 0.06em; opacity: 0;
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kip-arcade-sd .kip-arcade-sd-btn,
+  .kip-arcade-sd .kip-arcade-sd-score { transition: none; }
+}

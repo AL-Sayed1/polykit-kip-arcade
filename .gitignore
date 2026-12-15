@@ -1,0 +1,5 @@
+dist/
+*.pkaddon
+node_modules/
+.pkaddon/
+/polykit/

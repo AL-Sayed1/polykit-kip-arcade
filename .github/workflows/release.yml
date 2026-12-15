@@ -1,0 +1,54 @@
+name: Release
+
+# Checks, tests and packs the addon, then makes release v<version from addon.json> with kip-arcade.pkaddon.
+# The release notes come from .github/release-notes/v<version>.md.
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: 'Save as a draft instead of publishing'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get PolyKit's pkaddon tool
+        uses: actions/checkout@v4
+        with:
+          repository: AL-Sayed1/polykit
+          path: polykit
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check, test and pack
+        run: |
+          PK=polykit/ai-skill/skills/polykit-addon/scripts/pkaddon.js
+          node "$PK" check .
+          node "$PK" test .
+          node "$PK" pack .
+          VERSION=$(node -p "require('./addon.json').version")
+          cp "dist/kip-arcade-${VERSION}.pkaddon" kip-arcade.pkaddon
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          TAG="v${VERSION}"
+          NOTES=".github/release-notes/${TAG}.md"
+          [ -f "$NOTES" ] || { echo "::error::Missing $NOTES"; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" kip-arcade.pkaddon --clobber
+            gh release edit "$TAG" --notes-file "$NOTES"
+          else
+            FLAGS=()
+            [ "$DRAFT" = "true" ] && FLAGS+=(--draft)
+            gh release create "$TAG" kip-arcade.pkaddon --target "$GITHUB_SHA" --title "Kip's Break Arcade ${VERSION}" --notes-file "$NOTES" "${FLAGS[@]}"
+          fi

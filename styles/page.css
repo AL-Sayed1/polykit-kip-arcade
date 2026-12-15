@@ -1,0 +1,17 @@
+/* Kip's Break Arcade addon: its sidebar page. The cabinet itself is styled in arcade.css. */
+.kip-arcade-page {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 24px;
+}
+
+.kip-arcade-page .kip-arcade-modal {
+  max-width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+}
+
+.kip-arcade-page.is-fullscreen {
+  padding: 0;
+  background: #0B0806;
+}
