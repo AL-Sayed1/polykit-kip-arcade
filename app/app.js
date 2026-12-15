@@ -194,17 +194,12 @@ PolyKitAddons.register('kip-arcade', async (api) => {
   });
 
   // ---------------------------------------------------------------- Spotlight
-  // The games open only on an earned Pomodoro break, or from one hidden word typed in full in Spotlight (never a
-  // prefix, never another search). Only the word's hash is kept here.
-  const hash = (text) => {
-    let h = 0x811c9dc5;
-    for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
-    return h.toString(16);
-  };
-  const HIDDEN = new Set(['6c74e559']);
+  // The games open only on an earned Pomodoro break, or from the cheat code typed in full in Spotlight (never a
+  // prefix, never inside another search).
+  const CHEAT_CODE = 'iddqd';
   api.spotlight.addProvider((query) => {
     const q = String(query || '').trim().toLowerCase();
-    if (!/^[a-z]{5}$/.test(q) || !HIDDEN.has(hash(q))) return [];
+    if (q !== CHEAT_CODE) return [];
     const word = q.toUpperCase();
     return [{
       badge: 'Arcade',

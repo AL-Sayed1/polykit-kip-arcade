@@ -8,7 +8,7 @@ Five CRT mini-games for Pomodoro breaks: **Coffee Drop**, **Espresso Cup Shuffle
 
 - A finished (not skipped) Pomodoro focus session offers **Play Break Game**. Kip draws a game from the ones he has unlocked, and the game gives Kip XP when it ends. The drawn game stays the same for the whole break.
 - The arcade opens over the whole window, full screen by default, with Kip's CRT zoom-in before a break game.
-- **The games open only on an earned Pomodoro break**, or from one hidden word typed in full in Spotlight (free play, no XP). There is no Spotlight entry for `arcade` or a game's name, no keyboard shortcut and no page. The owner wants it kept that way: do not add other ways in.
+- **The games open only on an earned Pomodoro break**, or from the cheat code `iddqd` typed in full in Spotlight (free play, no XP; Help and README do not mention it). There is no Spotlight entry for `arcade` or a game's name, no keyboard shortcut and no page. The owner wants it kept that way: do not add other ways in.
 - Lo-Fi Beat Tapper opens at Kip level 4 and the Signal puzzle at level 7. Three cabinet frames open at levels 10, 15 and 18 and are chosen in Kip's Customize sheet.
 - There is no sidebar page and no Settings row.
 
@@ -17,7 +17,7 @@ Five CRT mini-games for Pomodoro breaks: **Coffee Drop**, **Espresso Cup Shuffle
 | Path | What it does |
 | --- | --- |
 | `addon.json` | Manifest: script and style order, `main.js`, `"polykit": ">=3.0.5"`. No shortcuts and no views, on purpose. |
-| `app/app.js` | Wires the games to PolyKit: the stage, the break action, Kip hooks, the hidden Spotlight entry, Help, carrying over old data. Start here. |
+| `app/app.js` | Wires the games to PolyKit: the stage, the break action, Kip hooks, the cheat-code Spotlight entry, Help, carrying over old data. Start here. |
 | `main.js` | Main-process part. One handler, `legacy:fullScreen`, reads `arcade_fullscreen` that PolyKit 3.0.4 and older kept in `config.json`, then removes it. |
 | `app/help.js` | The Help page **Kip's Break Arcade** (after Pomodoro) and a section added to PolyKit's Pomodoro page. |
 | `app/showcase.js` | The animated Coffee Drop demo at the top of that Help page. |
@@ -51,7 +51,7 @@ Only through the public addon API. The members it relies on, all from PolyKit 3.
 | `api.kip.addChoice({ id: 'cabinet-frame', tab: 'studio', ... })` | The **Break Arcade Cabinet Frame** choice in Kip's Customize sheet. Option ids use dashes (`phosphor-mint`); the stored value uses the games' underscore ids (`phosphor_mint`). |
 | `api.kip.retiredData('arcadeStats' / 'custom.arcadeFlair')` | The old built-in arcade's scores and frame, carried over once. |
 | `api.kip.addLines('pomodoroBreak', ...)`, `api.kip.addSignal(...)` | Break lines, and a calm NEW HIGH SCORE signal for 20 minutes after a best score. |
-| `api.spotlight.addProvider` | The hidden free-play menu. The provider answers only when the whole query (trimmed, any case) is the five-letter word whose FNV-1a hash is in `HIDDEN`, and returns nothing for anything else. |
+| `api.spotlight.addProvider` | The cheat-code free-play menu. The provider answers only when the whole query (trimmed, any case) is `CHEAT_CODE`, and returns nothing for anything else. |
 | `api.help.addPages`, `addSections`, `registerShowcase` | Help. |
 | `api.storage` | Everything the addon keeps (below). |
 | `api.store.legacyConfig` / `clearLegacyConfig` (main) | The old `arcade_fullscreen` setting. |
@@ -78,7 +78,7 @@ On its first start (`carriedOver` not set) the addon copies `arcadeStats` and th
 3. The game ends: `recordGameResult(..., { awardXp: true })` returns the XP, and `onAwardXp` calls `api.kip.awardXp`, toasts it and lets Kip say the quip.
 4. The break ends: `breakGame` is cleared and an open break game shows the break-over banner.
 
-The hidden menu uses `mode: 'free'`: same games, no XP, "Practice" wording. `test/addon.test.js` finds the word from its hash at run time, so it can check that only the whole word opens the menu without the word ever being written down.
+The cheat-code menu uses `mode: 'free'`: same games, no XP, "Practice" wording. `test/addon.test.js` checks that only the whole code opens it.
 
 ## Tests and release
 
@@ -90,4 +90,3 @@ The hidden menu uses `mode: 'free'`: same games, no XP, "Practice" wording. `tes
 
 - Toasts (XP, Kip level-ups) show over the arcade, because the stage sits at PolyKit's modal layer. The old built-in arcade was above them.
 - The focus-complete toast no longer says "Play Break Game unlocked": PolyKit's own text cannot name an addon. The break button itself appears as before.
-- Older commits on `main` still contain the hidden Spotlight word; history on `main` is never rewritten.

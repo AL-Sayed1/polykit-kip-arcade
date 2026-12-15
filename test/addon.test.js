@@ -1,5 +1,5 @@
 // The addon in a PolyKit-like window: the arcade on a stage, the Pomodoro break game, Kip XP, rewards and cabinet
-// frame, carrying over the arcade that shipped inside PolyKit, the hidden free-play menu and Help.
+// frame, carrying over the arcade that shipped inside PolyKit, the cheat-code free-play menu and Help.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,24 +9,8 @@ const { loadAddon } = require(process.env.PKADDON_HARNESS);
 const DIR = path.join(__dirname, '..');
 const errors = (h) => h.problems.filter((p) => p.level === 'error');
 const ask = (h, q) => h.app.spotlight.flatMap((fn) => fn(q, {}) || []);
-// The games open only on an earned break or from one hidden word typed in full in Spotlight. The repo keeps only the
-// word's FNV-1a hash, so the tests find the word from that hash (prefix hashes are reused, so this takes milliseconds).
-const SECRET = (() => {
-  const src = fs.readFileSync(path.join(DIR, 'app', 'app.js'), 'utf8');
-  const target = parseInt(/const HIDDEN = new Set\(\['([0-9a-f]+)'\]\)/.exec(src)[1], 16);
-  const step = (h, c) => Math.imul(h ^ c, 0x01000193) >>> 0;
-  const codes = [];
-  const walk = (h, depth) => {
-    if (depth === 5) return h === target;
-    for (let c = 97; c <= 122; c += 1) {
-      codes[depth] = c;
-      if (walk(step(h, c), depth + 1)) return true;
-    }
-    return false;
-  };
-  assert.ok(walk(0x811c9dc5, 0), 'the hidden word is five letters');
-  return String.fromCharCode(...codes);
-})();
+// The games open only on an earned break or from the cheat code typed in full in Spotlight.
+const SECRET = 'iddqd';
 const cheat = (h) => ask(h, SECRET)[0];
 const picks = (stage) => [...stage.element.querySelectorAll('[data-arcade-pick]')].map((b) => b.dataset.arcadePick).sort();
 
@@ -68,7 +52,7 @@ test('a finished focus session offers Play Break Game, in Pomodoro mode, and the
   }
 });
 
-test('Escape closes the hidden free-play menu; free play gives no XP', async () => {
+test('Escape closes the cheat-code free-play menu; free play gives no XP', async () => {
   const h = await loadAddon(DIR, { quiet: true });
   try {
     cheat(h).action();
@@ -143,13 +127,13 @@ test('scores, frame and full-screen choice from the arcade that shipped inside P
   }
 });
 
-test('Spotlight offers the games only for the hidden word typed in full', async () => {
+test('Spotlight offers the games only for the cheat code typed in full', async () => {
   const h = await loadAddon(DIR, { quiet: true, kipLevel: 20 });
   try {
     for (const q of ['arcade', "kip's break arcade", 'free play', 'game', 'games', 'play', 'coffee drop', 'cup shuffle', 'late to lecture', 'lofi', 'signal', 'break', 'practice', 'cheat', 'secret']) {
       assert.deepEqual(ask(h, q), [], `nothing for "${q}"`);
     }
-    for (let n = 1; n < SECRET.length; n += 1) assert.deepEqual(ask(h, SECRET.slice(0, n)), [], 'never for part of the word');
+    for (let n = 1; n < SECRET.length; n += 1) assert.deepEqual(ask(h, SECRET.slice(0, n)), [], 'never for part of the cheat code');
     assert.deepEqual(ask(h, `${SECRET}s`), [], 'never for a longer word');
     assert.deepEqual(ask(h, `${SECRET} arcade`), [], 'never inside a longer search');
     const found = ask(h, `  ${SECRET.toUpperCase()} `);

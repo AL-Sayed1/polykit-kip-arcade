@@ -19,10 +19,11 @@ This repo is **AL-Sayed1/polykit-kip-arcade**: the official PolyKit addon with f
 - If the arcade needs something the API lacks, the fix belongs in PolyKit as a **general hook** that any addon could use (PolyKit's `handover.md` §10 Playbook 7). Never add arcade-only code to PolyKit, and never make PolyKit depend on this addon.
 - When the addon starts using a newer hook, raise `"polykit"` in `addon.json` to the first PolyKit version that has it.
 
-## 3. Privacy and the hidden word
+## 3. How the games open, and the cheat code
 
-- The games open only on an earned Pomodoro break or from the Spotlight easter egg (free play under another name). Do not add any other way in: no Spotlight entry for `arcade` or game names, no shortcut, no page. The word is kept **only as an FNV-1a hash** (`HIDDEN` in `app/app.js`), and the label is built from what the person typed.
-- Never write the word itself, or a hint that points to it, in code, tests, comments, Help pages, README, notes, commit messages or release notes.
+- The games open only on an earned Pomodoro break, or from the cheat code `iddqd` typed in full in Spotlight (free play, no XP). It is a plain check in `app/app.js` (`CHEAT_CODE`): the whole search, trimmed and in any case, must be the code. Never a prefix, never inside another search.
+- Do not add any other way in: no Spotlight entry for `arcade` or game names, no shortcut, no page.
+- The cheat code is an easter egg: it may be in code and tests, but Help, README and release notes never mention it.
 - No personal data in the repo. Test data is made up.
 
 ## 4. Code and style
