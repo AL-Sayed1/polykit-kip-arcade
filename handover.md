@@ -4,7 +4,7 @@ How the addon is built, what it asks of PolyKit, and where to change things. The
 
 ## What it is
 
-Five CRT mini-games for Pomodoro breaks: **Coffee Drop**, **Espresso Cup Shuffle**, **Late to Lecture**, **Lo-Fi Beat Tapper** and **Untangle Kip's Signal**. Until PolyKit 3.0.4 the arcade shipped inside PolyKit. It left PolyKit in 3.0.5 (PolyKit commit `6352a18`). Version 1.1.0 of the addon behaves the way the built-in arcade did:
+Five CRT mini-games for Pomodoro breaks: **Coffee Drop**, **Espresso Cup Shuffle**, **Late to Lecture**, **Lo-Fi Beat Tapper** and **Untangle Kip's Signal**. Until PolyKit 3.0.4 the arcade shipped inside PolyKit. It left PolyKit in 3.0.5 (PolyKit commit `6352a18`). The addon behaves the way the built-in arcade did:
 
 - A finished (not skipped) Pomodoro focus session offers **Play Break Game**. Kip draws a game from the ones he has unlocked, and the game gives Kip XP when it ends. The drawn game stays the same for the whole break.
 - The arcade opens over the whole window, full screen by default, with Kip's CRT zoom-in before a break game.
