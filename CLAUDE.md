@@ -1,0 +1,48 @@
+# CLAUDE.md: rules for AI coding sessions in Kip's Break Arcade
+
+These rules are binding for every AI session in this repository. Read `handover.md` for how the addon is built.
+
+This repo is **AL-Sayed1/polykit-kip-arcade**: the official PolyKit addon with five CRT mini-games for Pomodoro breaks. It runs inside [PolyKit](https://github.com/AL-Sayed1/polykit) and talks to it **only through PolyKit's public addon API**. PolyKit itself is in a separate repo (`../polykit` when cloned next to this one).
+
+## 1. Git and releases
+
+- Every commit is a new commit on top of `main`. Never amend, squash, rebase or force-push `main`.
+- Commits are authored by `AL-Sayed1` (`153854740+AL-Sayed1@users.noreply.github.com`), with no `Co-Authored-By` or "Generated with" lines.
+- Never delete a branch whose commits are not on `main` or another branch.
+- A release is made only by the **Release** workflow (`.github/workflows/release.yml`, run by hand). It needs `.github/release-notes/v<version>.md` for the version in `addon.json`. Bump `version` in `addon.json` and write the notes in the same change.
+- CI (`check.yml`) and the Release workflow check out PolyKit's `main` for the `pkaddon` tool. If the addon needs a new PolyKit hook, push PolyKit first, or CI here fails.
+
+## 2. The addon stays an addon
+
+- Use only what the addon API documents: `api.*` in `app/app.js`, and `api.*` in `main.js`. The exact list is in PolyKit's skill: `../polykit/ai-skill/skills/polykit-addon/references/api-app.md` and `api-main.md` (or run `node ../polykit/ai-skill/skills/polykit-addon/scripts/pkaddon.js api <member>`).
+- Never read or call PolyKit internals: no `window.PolyKit*` globals (`PolyKitCompanion`, `PolyKitStage` and so on), no `window.polykit`, no PolyKit DOM ids, and no `localStorage` keys of PolyKit's own. `test/games.test.js` fails if a file under `arcade/` reaches for them.
+- If the arcade needs something the API lacks, the fix belongs in PolyKit as a **general hook** that any addon could use (PolyKit's `handover.md` §10 Playbook 7). Never add arcade-only code to PolyKit, and never make PolyKit depend on this addon.
+- When the addon starts using a newer hook, raise `"polykit"` in `addon.json` to the first PolyKit version that has it.
+
+## 3. Privacy and the hidden word
+
+- The Spotlight easter egg opens free play under another name. Its word is kept **only as an FNV-1a hash** (`HIDDEN` in `app/app.js`), and the label is built from what the person typed.
+- Never write the word itself, or a hint that points to it, in code, tests, comments, Help pages, README, notes, commit messages or release notes.
+- No personal data in the repo. Test data is made up.
+
+## 4. Code and style
+
+- Scripts are classic `<script>` files loaded in the order `addon.json` lists them. Each `arcade/` module registers itself on `window.KipArcadeParts` and also exports itself in Node for the tests. Keep both.
+- Every CSS class and id starts with `kip-arcade-`. Use PolyKit's `--*` tokens for colours that should follow the theme. The arcade's own CRT palette may use fixed colours, as it does today.
+- Full-screen styles hang off `.pk-stage.is-full-screen` (PolyKit's stage), never off `body` or PolyKit's own elements.
+- Interpolated text in markup is escaped. Labels from callers go through `escapeLabel` in `arcade/core.js`.
+- Text the player sees has **no em or en dashes** (`test/polish.test.js` checks it), and Kip's lines are short and in character.
+- Addon data lives in `api.storage` (removed with the addon). Never write PolyKit's files or settings.
+
+## 5. Verify before you commit
+
+With PolyKit cloned next to this folder:
+
+```
+node ../polykit/ai-skill/skills/polykit-addon/scripts/pkaddon.js check .
+node ../polykit/ai-skill/skills/polykit-addon/scripts/pkaddon.js test .
+```
+
+`test` runs the smoke test and every `test/*.test.js` file against the skill's harness (a PolyKit-like window with no PolyKit). Tests must not pin a PolyKit version.
+
+For changes to how the arcade looks or opens, also try it in a real PolyKit window: `pkaddon.js pack .`, then install `dist/kip-arcade-<version>.pkaddon`. Use a test data folder (`POLYKIT_DATA_DIR` and `POLYKIT_CONFIG_PATH` pointing at a temp folder) so the person's real PolyKit data is never touched.
