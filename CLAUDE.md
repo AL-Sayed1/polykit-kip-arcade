@@ -21,7 +21,7 @@ This repo is **AL-Sayed1/polykit-kip-arcade**: the official PolyKit addon with f
 
 ## 3. Privacy and the hidden word
 
-- The Spotlight easter egg opens free play under another name. Its word is kept **only as an FNV-1a hash** (`HIDDEN` in `app/app.js`), and the label is built from what the person typed.
+- The games open only on an earned Pomodoro break or from the Spotlight easter egg (free play under another name). Do not add any other way in: no Spotlight entry for `arcade` or game names, no shortcut, no page. The word is kept **only as an FNV-1a hash** (`HIDDEN` in `app/app.js`), and the label is built from what the person typed.
 - Never write the word itself, or a hint that points to it, in code, tests, comments, Help pages, README, notes, commit messages or release notes.
 - No personal data in the repo. Test data is made up.
 

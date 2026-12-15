@@ -1,6 +1,6 @@
 // Kip's Break Arcade addon: opens the arcade over the whole window (api.stage), offers a game in each break a finished
 // focus session earns (api.pomodoro), gives Kip XP for break games and adds the arcade's rewards and cabinet frame to
-// Kip (api.kip), and lists free play in Spotlight. The games themselves live in arcade/ (window.KipArcade).
+// Kip (api.kip), and adds a hidden free-play menu to Spotlight. The games themselves live in arcade/ (window.KipArcade).
 PolyKitAddons.register('kip-arcade', async (api) => {
   'use strict';
   const Arcade = window.KipArcade;
@@ -122,9 +122,6 @@ PolyKitAddons.register('kip-arcade', async (api) => {
   function openMenu(labels) {
     openStage()?.openMenu(labels || {});
   }
-  function playFree(gameId) {
-    openStage()?.launchGame(gameId, { mode: 'free' });
-  }
 
   // ---------------------------------------------------------------- Pomodoro breaks
   // A finished focus session draws a game from those Kip has unlocked; it stays the break's game (no re-roll).
@@ -197,8 +194,8 @@ PolyKitAddons.register('kip-arcade', async (api) => {
   });
 
   // ---------------------------------------------------------------- Spotlight
-  const FREE_PLAY = { header: "KIP'S BREAK ARCADE (FREE PLAY)", mode: 'FREE PLAY', note: 'free play' };
-  // A word or two typed in full (never a prefix) opens free play in another mode; only its hash is kept here.
+  // The games open only on an earned Pomodoro break, or from one hidden word typed in full in Spotlight (never a
+  // prefix, never another search). Only the word's hash is kept here.
   const hash = (text) => {
     let h = 0x811c9dc5;
     for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
@@ -207,46 +204,16 @@ PolyKitAddons.register('kip-arcade', async (api) => {
   const HIDDEN = new Set(['6c74e559']);
   api.spotlight.addProvider((query) => {
     const q = String(query || '').trim().toLowerCase();
-    if (q.length < 3) return [];
-    if (/^[a-z]{5}$/.test(q) && HIDDEN.has(hash(q))) {
-      const word = q.toUpperCase();
-      return [{
-        badge: 'Arcade',
-        label: `Secret Cheat Unlocked (${word})`,
-        sub: 'Free Play in cheat mode (0 XP)',
-        searchText: q,
-        action: () => openMenu({ header: `SECRET CHEAT UNLOCKED (${word})`, mode: 'ARCADE CHEAT MODE', note: `${word} mode` }),
-      }];
-    }
-    const words = q.split(/\s+/);
-    const out = [];
-    const freeHay = "arcade kip's break game free play practice mini games coffee drop shuffle signal runner lofi";
-    if (words.every((w) => freeHay.includes(w))) {
-      out.push({
-        badge: 'Arcade',
-        label: "Kip's Break Arcade (Free Play)",
-        sub: 'Practice unlocked mini-games (0 XP)',
-        searchText: freeHay,
-        action: () => openMenu(FREE_PLAY),
-      });
-    }
-    for (const g of Arcade.GAMES || []) {
-      if (!Arcade.isGameUnlocked(g.id, level())) continue;
-      const hay = `${g.title} ${g.shortTitle || ''} arcade game play`.toLowerCase();
-      if (!words.every((w) => hay.includes(w))) continue;
-      out.push({
-        badge: 'Arcade',
-        label: `Play ${g.title}`,
-        sub: 'Free play (0 XP)',
-        searchText: hay,
-        action: () => playFree(g.id),
-      });
-    }
-    return out;
+    if (!/^[a-z]{5}$/.test(q) || !HIDDEN.has(hash(q))) return [];
+    const word = q.toUpperCase();
+    return [{
+      badge: 'Arcade',
+      label: `Secret Cheat Unlocked (${word})`,
+      sub: 'Free Play in cheat mode (0 XP)',
+      searchText: q,
+      action: () => openMenu({ header: `SECRET CHEAT UNLOCKED (${word})`, mode: 'ARCADE CHEAT MODE', note: `${word} mode` }),
+    }];
   });
-
-  // A shortcut can be set for free play in Settings > Keyboard Shortcuts.
-  api.shortcuts.on('open', () => openMenu(FREE_PLAY));
 
   // ---------------------------------------------------------------- Help
   if (window.KipArcadeShowcase) api.help.registerShowcase('coffee-drop', window.KipArcadeShowcase.coffeeDrop);

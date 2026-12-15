@@ -10,9 +10,9 @@
       kicker: 'Addon · Mini-games',
       icon: 'play',
       guide: 'Five quick games for your breaks. My favourite is Coffee Drop!',
-      summary: "Five quick CRT mini-games for your study breaks. Finish a Pomodoro focus session and press Play Break Game for a game that gives Kip XP, or open free play from Spotlight any time.",
+      summary: "Five quick CRT mini-games for your study breaks. Finish a Pomodoro focus session and press Play Break Game for a game that gives Kip XP.",
       hero: { showcase: 'kip-arcade:coffee-drop', caption: 'Coffee Drop opens from the arcade, Start Brewing is clicked, and one bean drops for a two-step merge.' },
-      keywords: ['arcade', 'games', 'mini games', 'break', 'coffee drop', 'cup shuffle', 'late to lecture', 'lofi', 'beat tapper', 'signal', 'high score', 'free play'],
+      keywords: ['arcade', 'games', 'mini games', 'break', 'coffee drop', 'cup shuffle', 'late to lecture', 'lofi', 'beat tapper', 'signal', 'high score'],
       sections: [
         {
           id: 'open',
@@ -24,7 +24,7 @@
               'Choose a difficulty: {ui:Easy}, {ui:Normal} or {ui:Hard}, then press the start button. The game gives Kip XP when it ends.',
               'Press {key:Esc} or {key:P} to pause. When the break is over, Kip tells you so.',
             ]],
-            ['p', 'For practice, open Spotlight ({kbd:nav.spotlight}) and type `arcade` for free play, or a game\'s name such as `coffee drop`. Free play gives no XP. You can also set a shortcut for it in Settings, under Keyboard Shortcuts.'],
+            ['p', 'The games open only on a break you earned, so they stay a reward for finishing your focus time.'],
             ['tip', 'Skipping a focus session does not earn a break game. Finish it, and the game is yours.'],
           ],
         },
