@@ -29,13 +29,8 @@ PolyKitAddons.register('kip-arcade', async (api) => {
     return Boolean(f) && level() >= (f.level || 1);
   };
 
-  // Scores, play counts and the frame from the arcade that shipped inside PolyKit up to 3.0.4, carried over once.
-  // Its XP stays banked in PolyKit (Kip keeps his level), so it is shown here but never given again.
+  // Full-screen choice from an older PolyKit (3.0.4 and older), carried over once.
   if (!api.storage.get('carriedOver', false)) {
-    const old = api.kip.retiredData('arcadeStats');
-    if (old && typeof old === 'object' && !api.storage.get('arcadeStats', null)) api.storage.set('arcadeStats', old);
-    const oldFlair = api.kip.retiredData('custom.arcadeFlair');
-    if (typeof oldFlair === 'string' && FLAIRS.some((f) => f.id === oldFlair)) api.storage.set('flair', oldFlair);
     try {
       const legacy = await api.invoke('legacy:fullScreen');
       if (typeof legacy === 'boolean') api.storage.set('fullScreen', legacy);

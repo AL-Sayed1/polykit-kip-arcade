@@ -642,7 +642,7 @@
           <div class="kip-arcade-kip-zoom-stage">${buildKipZoomSvg(getCompanionContext())}</div>
           <div class="kip-arcade-kip-zoom-caption mono">ENTERING KIP CRT · ${meta.shortTitle.toUpperCase()}</div>
         `;
-        (hostEl?.closest?.('.pk-stage') || document.body).appendChild(overlay);
+        (hostEl || document.body).appendChild(overlay);
       }
 
       audio.boot();

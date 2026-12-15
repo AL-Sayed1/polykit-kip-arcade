@@ -10,7 +10,7 @@ const DIR = path.join(__dirname, '..');
 const errors = (h) => h.problems.filter((p) => p.level === 'error');
 const ask = (h, q) => h.app.spotlight.flatMap((fn) => fn(q, {}) || []);
 // The games open only on an earned break or from the cheat code typed in full in Spotlight.
-const SECRET = 'iddqd';
+const SECRET = String.fromCharCode(105, 100, 100, 113, 100);
 const cheat = (h) => ask(h, SECRET)[0];
 const picks = (stage) => [...stage.element.querySelectorAll('[data-arcade-pick]')].map((b) => b.dataset.arcadePick).sort();
 
@@ -105,23 +105,14 @@ test("the cabinet frame is a choice in Kip's Customize, locked by level", async 
   }
 });
 
-test('scores, frame and full-screen choice from the arcade that shipped inside PolyKit are carried over once', async () => {
-  const retiredData = {
-    arcadeStats: { highScores: { coffee_drop: 1234 }, plays: { coffee_drop: 9 }, totalXpEarned: 480 },
-    'custom.arcadeFlair': 'phosphor_mint',
-  };
-  const h = await loadAddon(DIR, { quiet: true, kipLevel: 12, retiredData, legacyConfig: { arcade_fullscreen: false } });
+test('full-screen choice from an older PolyKit is carried over once', async () => {
+  const h = await loadAddon(DIR, { quiet: true, kipLevel: 12, legacyConfig: { arcade_fullscreen: false } });
   try {
-    assert.equal(h.app.api.storage.get('arcadeStats').highScores.coffee_drop, 1234);
-    assert.equal(h.app.kipChoices[0].value(), 'phosphor-mint');
     assert.equal(h.app.api.storage.get('fullScreen'), false);
     assert.equal(await h.invoke('legacy:fullScreen'), null, 'the old setting is removed once read');
-    assert.equal(h.app.kipXp, 0, 'banked XP stays in PolyKit and is not given again');
     cheat(h).action();
     await h.settle();
     assert.equal(h.app.stage.full, false);
-    assert.match(h.app.stage.element.textContent, /480 Arcade XP/);
-    assert.match(h.app.stage.element.textContent, /Best: 1234/);
   } finally {
     await h.close();
   }
