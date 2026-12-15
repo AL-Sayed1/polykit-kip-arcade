@@ -172,6 +172,11 @@
   // KIP CRT ZOOM-IN INTRO TRANSITION + CABINET CONTROLLER
   // =========================================================================
   function buildKipZoomSvg(compCtx = {}) {
+    // PolyKit draws Kip at his desk with his own level and look (api.kip.sceneSvg); this one is only a fallback.
+    if (typeof compCtx.sceneSvg === 'function') {
+      const scene = compCtx.sceneSvg();
+      if (scene) return scene;
+    }
     const custom = compCtx.custom || readActiveKipCustom();
     const p = ARCADE_PHOSPHOR_MAP[custom.phosphorTheme] || ARCADE_PHOSPHOR_MAP.amber;
     return `

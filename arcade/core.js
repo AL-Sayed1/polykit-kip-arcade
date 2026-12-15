@@ -27,7 +27,16 @@
     return pool[idx].id;
   }
 
-  function buildMenuCard(g, stats) {
+  function buildMenuCard(g, stats, level) {
+    if (!isGameUnlocked(g.id, level)) {
+      return `
+        <div class="kip-arcade-game-card is-locked">
+          <div class="kip-arcade-game-card-head"><span class="pill pill-neutral mono">LOCKED</span></div>
+          <div class="kip-arcade-game-title mono">???</div>
+          <div class="kip-arcade-game-desc">Unlocks at Kip Lv ${getGameUnlockLevel(g.id)}</div>
+        </div>
+      `;
+    }
     return `
       <div class="kip-arcade-game-card">
         <div class="kip-arcade-game-card-head">
@@ -55,7 +64,7 @@
     let introTimer = null;
     let countdownTimer = null;
     let countdownStep = 0;
-    let currentMode = 'free';
+    let currentMode = 'pomodoro';
     let currentGameId = null;
     let isPlayStageActive = false;
     let isGameFinished = false;
@@ -170,7 +179,7 @@
       });
     }
 
-    // Free play: every game. Callers may pass their own banner labels.
+    // Free play: every unlocked game, no Kip XP. Callers may pass their own banner labels.
     const FREE_PLAY_LABELS = Object.freeze({ header: 'FREE PLAY', mode: 'ARCADE FREE PLAY', note: 'free play' });
     let freePlayLabels = { ...FREE_PLAY_LABELS };
     const escapeLabel = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -196,13 +205,14 @@
               <h2 style="font-family: var(--font-display); font-size: 20px; font-weight: 700;">Kip's Break Arcade</h2>
             </div>
             <div class="row-flex" style="gap: 8px; align-items: center;">
+              <span class="pill pill-accent mono">${stats.totalXpEarned} Arcade XP</span>
               <button type="button" class="btn btn-sm" id="btn-arcade-menu-fullscreen">${fullscreenBtnLabel()}</button>
               <button type="button" class="btn btn-ghost btn-sm" id="btn-arcade-close" aria-label="Close Arcade">✕</button>
             </div>
           </div>
-          <div class="kip-arcade-quip-bar">Pick one of Kip's CRT mini-games. Your best scores stay on this computer.</div>
+          <div class="kip-arcade-quip-bar">Pick one of Kip's CRT mini-games. Locked ones open as Kip levels up.</div>
           <div class="kip-arcade-menu-grid">
-            ${GAMES.map((g) => buildMenuCard(g, stats)).join('')}
+            ${GAMES.map((g) => buildMenuCard(g, stats, kipLevel())).join('')}
           </div>
           <div class="kip-arcade-crt-overlay is-flair-${flair}" aria-hidden="true"></div>
         </div>
@@ -431,7 +441,7 @@
         isPaused = false;
         hostEl.querySelector('#kip-arcade-pause-overlay')?.classList.add('hidden');
         const isFreePlay = currentMode === 'free';
-        const res = recordGameResult(meta.id, finalScore, scoreKey, { awardXp: false });
+        const res = recordGameResult(meta.id, finalScore, scoreKey, { awardXp: !isFreePlay });
         if (bestPill) bestPill.textContent = `BEST (${scoreKey.toUpperCase()}): ${res.highScore}`;
         const freeQuip = (list) => list.map((q) => q.replace('free play', freePlayLabels.note));
         const pool = isFreePlay
@@ -447,7 +457,9 @@
         });
         if (quipEl) quipEl.textContent = quip;
         if (resultSummary) {
-          resultSummary.textContent = `Score (${scoreKey}): ${res.score}${res.isNewBest ? ' (New Best!)' : ''}`;
+          resultSummary.textContent = isFreePlay
+            ? `Score (${scoreKey}): ${res.score}${res.isNewBest ? ' (Practice Best!)' : ''} · Practice Mode (0 XP)`
+            : `Score (${scoreKey}): ${res.score}${res.isNewBest ? ' (New Best!)' : ''} · +${res.xpAwarded} Kip XP`;
         }
         resultBar?.classList.remove('hidden');
         onAwardXp(res.xpAwarded, { ...res, isFreePlay, freePlayNote: freePlayLabels.note, quip });
@@ -597,7 +609,7 @@
       if (breakOverNotified) showBreakOverBanner();
     }
 
-    function launchGame(gameId, { mode = 'free', skipIntro = false, skipMenu = false } = {}) {
+    function launchGame(gameId, { mode = 'pomodoro', skipIntro = false, skipMenu = false } = {}) {
       cleanupActiveGame();
       currentMode = mode === 'free' ? 'free' : 'pomodoro';
       const meta = getGameMeta(gameId);
@@ -630,7 +642,7 @@
           <div class="kip-arcade-kip-zoom-stage">${buildKipZoomSvg(getCompanionContext())}</div>
           <div class="kip-arcade-kip-zoom-caption mono">ENTERING KIP CRT · ${meta.shortTitle.toUpperCase()}</div>
         `;
-        (hostEl?.closest?.('.kip-arcade-page') || document.body).appendChild(overlay);
+        (hostEl?.closest?.('.pk-stage') || document.body).appendChild(overlay);
       }
 
       audio.boot();

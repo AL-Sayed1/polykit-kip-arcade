@@ -6,8 +6,8 @@
   const parts = (root.KipArcadeParts = root.KipArcadeParts || {});
 
   const ARCADE_STORAGE_KEY = 'polykit_arcade_stats_v1';
-  // Every game is open from the start (no game waits for a Kip level).
-  const GAME_UNLOCK_LEVELS = Object.freeze({});
+  // Kip level that opens each locked mini-game; every other game is available from Lv 1.
+  const GAME_UNLOCK_LEVELS = Object.freeze({ lofi_tapper: 4, signal_untangle: 7 });
   const COUNTDOWN_GAMES = ['late_lecture', 'lofi_tapper', 'cup_shuffle'];
   const GAMES_WITH_ONSCREEN_KIP = ['late_lecture', 'cup_shuffle', 'signal_untangle', 'lofi_tapper'];
   const LATE_LECTURE_BOUNDS = { W: 880, H: 360, GROUND_Y: 298 };
@@ -22,9 +22,15 @@
 
   function readActiveKipCustom() {
     try {
-      const prefs = typeof parts.prefs === 'function' ? parts.prefs() : null;
-      if (prefs && typeof prefs === 'object') {
-        return { phosphorTheme: prefs.phosphorTheme || 'amber', accessories: {}, windowScene: 'auto', arcadeFlair: prefs.arcadeFlair || 'classic' };
+      // The addon's app script sets parts.kipLook to Kip's look in PolyKit plus the arcade frame picked for him.
+      const look = typeof parts.kipLook === 'function' ? parts.kipLook() : null;
+      if (look && typeof look === 'object') {
+        return {
+          phosphorTheme: look.phosphorTheme || 'amber',
+          accessories: look.accessories && typeof look.accessories === 'object' ? look.accessories : {},
+          windowScene: look.windowScene || 'auto',
+          arcadeFlair: look.arcadeFlair || 'classic',
+        };
       }
     } catch {}
     return { phosphorTheme: 'amber', accessories: {}, windowScene: 'auto', arcadeFlair: 'classic' };
@@ -363,18 +369,18 @@
       ],
     },
     newBest: [
-      'NEW PERSONAL BEST! {score} points!',
-      'Arcade record shattered ({score})! Kip is impressed.',
+      'NEW PERSONAL BEST! {score} points and +{xp} Kip XP awarded!',
+      'Arcade record shattered ({score})! Kip gained +{xp} XP!',
     ],
     generalDone: [
-      'Break game complete! {score} points on the board.',
-      'Nice break sprint! {score} points.',
+      'Break game complete! +{xp} Kip XP added to your desk buddy.',
+      'Nice break sprint! Kip earned +{xp} XP.',
     ],
     freeBest: [
-      'NEW BEST! {score} points saved on this computer.',
+      'PRACTICE BEST! {score} points logged locally (0 XP in free play).',
     ],
     freeDone: [
-      'Run complete! Score {score}. One more?',
+      'Practice run complete! Score {score} logged locally (0 XP in free play).',
     ],
   };
 

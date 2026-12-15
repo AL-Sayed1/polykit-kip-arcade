@@ -109,7 +109,7 @@ test('The arcade progressive difficulty scaling across Cup Shuffle, Signal Puzzl
   assert.deepEqual(kipArcade.getCircuitGridSizeForBoard(0, 'hard'), { rows: 4, cols: 4 });
 });
 
-test('scores and game choices are kept per difficulty in the addon store, with no Kip XP', () => {
+test('scores and game choices are kept per difficulty in the addon store; break games earn XP, free play none', () => {
   const store = new Map();
   parts.store = { get: (k) => (store.has(k) ? store.get(k) : null), set: (k, v) => store.set(k, v) };
   try {
@@ -131,20 +131,29 @@ test('scores and game choices are kept per difficulty in the addon store, with n
     assert.equal(loaded.highScores.cup_shuffle, 240);
     assert.equal(loaded.plays.cup_shuffle, 4);
     assert.ok(store.has('arcadeStats'), 'scores live in the addon store');
+    const earned = kipArcade.recordGameResult('coffee_drop', 400, 'normal');
+    assert.equal(earned.xpAwarded, kipArcade.computeGameXpBonus('coffee_drop', 400, true));
+    assert.ok(earned.xpAwarded > 0 && earned.xpAwarded <= 50);
+    assert.equal(kipArcade.loadArcadeStats().totalXpEarned, earned.xpAwarded);
   } finally {
     delete parts.store;
   }
 });
 
-test('every game is open from the start, and nothing in the games mentions Kip XP or levels', () => {
-  assert.deepEqual(kipArcade.GAME_UNLOCK_LEVELS, {});
-  for (const g of kipArcade.GAMES) assert.equal(kipArcade.isGameUnlocked(g.id, 1), true);
+test('Lo-Fi Beat Tapper opens at Kip Lv 4 and the Signal puzzle at Lv 7; break games come only from unlocked ones, and the games never reach into PolyKit', () => {
+  assert.deepEqual({ ...kipArcade.GAME_UNLOCK_LEVELS }, { lofi_tapper: 4, signal_untangle: 7 });
+  assert.equal(kipArcade.isGameUnlocked('coffee_drop', 1), true);
+  assert.equal(kipArcade.isGameUnlocked('lofi_tapper', 3), false);
+  assert.equal(kipArcade.isGameUnlocked('lofi_tapper', 4), true);
+  assert.equal(kipArcade.isGameUnlocked('signal_untangle', 6), false);
+  for (let i = 0; i < 40; i += 1) {
+    assert.ok(['coffee_drop', 'cup_shuffle', 'late_lecture'].includes(kipArcade.pickRandomGameId(() => i / 40, 3)));
+  }
   const dir = path.join(ADDON_ROOT, 'arcade');
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => path.join(dir, f))
     .concat(fs.readdirSync(path.join(dir, 'games')).map((f) => path.join(dir, 'games', f)));
   for (const f of files) {
     const src = fs.readFileSync(f, 'utf8');
-    assert.doesNotMatch(src, /Kip XP|Arcade XP|\+\{xp\}|Kip Lv/, path.basename(f));
     assert.doesNotMatch(src, /PolyKitCompanion|PolyKitArcade\b|window\.polykit\b/, `${path.basename(f)} reaches into PolyKit's internals`);
   }
 });

@@ -10,23 +10,22 @@
       kicker: 'Addon · Mini-games',
       icon: 'play',
       guide: 'Five quick games for your breaks. My favourite is Coffee Drop!',
-      summary: "Five quick CRT mini-games for your study breaks. Open the arcade from the sidebar or Spotlight, pick a game and a difficulty, and play.",
+      summary: "Five quick CRT mini-games for your study breaks. Finish a Pomodoro focus session and press Play Break Game for a game that gives Kip XP, or open free play from Spotlight any time.",
       hero: { showcase: 'kip-arcade:coffee-drop', caption: 'Coffee Drop opens from the arcade, Start Brewing is clicked, and one bean drops for a two-step merge.' },
-      open: { view: 'kip-arcade', label: 'Open the arcade' },
       keywords: ['arcade', 'games', 'mini games', 'break', 'coffee drop', 'cup shuffle', 'late to lecture', 'lofi', 'beat tapper', 'signal', 'high score', 'free play'],
       sections: [
         {
           id: 'open',
-          title: 'Open the arcade',
+          title: 'Play on your break',
           blocks: [
             ['steps', [
-              "Click {ui:Arcade} in the sidebar, or open Spotlight ({kbd:nav.spotlight}) and type `arcade`.",
-              'Pick a game. Typing a game\'s name in Spotlight, such as `coffee drop`, opens it straight away.',
-              'Choose a difficulty: {ui:Easy}, {ui:Normal} or {ui:Hard}, then press the start button.',
-              'Press {key:Esc} or {key:P} to pause. {ui:Back to Dashboard} takes you back to Today.',
+              'Finish a Pomodoro focus session. Kip draws a game for your break from the ones you have unlocked.',
+              'Press {ui:Play Break Game}: it sits beside the Pomodoro button at the top, on Kip\'s card on Today, in the Pomodoro sheet and on the Pomodoro card. Desktop Kip offers it too.',
+              'Choose a difficulty: {ui:Easy}, {ui:Normal} or {ui:Hard}, then press the start button. The game gives Kip XP when it ends.',
+              'Press {key:Esc} or {key:P} to pause. When the break is over, Kip tells you so.',
             ]],
-            ['showme', 'kip-arcade:open', "Show me Kip's Break Arcade"],
-            ['tip', 'The arcade fits nicely into a Pomodoro break: finish a focus round, open the arcade, and get back to work when the break ends. Games do not earn Kip XP, they are just for fun.'],
+            ['p', 'For practice, open Spotlight ({kbd:nav.spotlight}) and type `arcade` for free play, or a game\'s name such as `coffee drop`. Free play gives no XP. You can also set a shortcut for it in Settings, under Keyboard Shortcuts.'],
+            ['tip', 'Skipping a focus session does not earn a break game. Finish it, and the game is yours.'],
           ],
         },
         {
@@ -40,17 +39,17 @@
               ['play', 'Lo-Fi Beat Tapper', 'Tap and hold falling notes in time with lo-fi chimes.'],
               ['bridge', "Untangle Kip's Signal", 'Rotate tiles to power Kip back on before the clock runs out.'],
             ]],
-            ['p', 'Every game is open from the start.'],
+            ['p', 'Lo-Fi Beat Tapper opens at Kip level 4 and Untangle Kip\'s Signal at level 7. Until then they show as `???`, and break games are drawn only from the games you have.'],
           ],
         },
         {
           id: 'scores',
-          title: 'Scores and full screen',
+          title: 'Scores, full screen and the cabinet',
           blocks: [
             ['p', 'Best scores are kept for each difficulty. Lo-Fi Beat Tapper also has a {ui:Hardcore} difficulty with one life, and lets you choose {ui:Timed (45s)} or {ui:3-Strike Endless}.'],
-            ['p', 'The {ui:Full Screen} button in the arcade fills your screen, and {key:Esc} brings the window back. To open the arcade full screen every time, turn on {ui:Open Kip\'s Break Arcade in Full Screen} in Settings, under Addons. The same place sets the cabinet frame and Kip\'s screen colour in the games.'],
-            ['note', 'Your scores and choices are kept with the addon. Removing the addon removes them too.'],
-            ['tip', 'Spotlight listens for more than commands. They say a word from a very old game opens a door somewhere in here. You did not hear it from us.', 'Psst'],
+            ['p', 'The arcade opens full screen. Its {ui:Full Screen} button, on the menu and in the pause screen, switches between full screen and a window over PolyKit, and the arcade remembers your choice.'],
+            ['p', 'Kip looks the same in the games as on his desk. The cabinet frame is in Kip\'s Customize sheet, on the Studio tab: Mint Phosphor at level 10, Sunset Gold at 15 and Starlight at 18.'],
+            ['note', 'Your scores and choices are kept with the addon, and removing the addon removes them and the XP its games gave Kip. Scores and XP from the arcade that came with PolyKit 3.0.4 and older are carried over the first time.'],
           ],
         },
       ],
@@ -64,7 +63,7 @@
       id: 'kip-arcade-breaks',
       title: "Play a game on your break",
       blocks: [
-        ['p', "Kip's Break Arcade is installed. When a focus round ends, open {ui:Arcade} in the sidebar for a quick game, then come back when the break is over. See [[kip-arcade]]."],
+        ['p', "Kip's Break Arcade is installed. When a focus session ends, press {ui:Play Break Game} for a quick game that gives Kip XP, then come back when the break is over. See [[kip-arcade]]."],
       ],
     },
   ];

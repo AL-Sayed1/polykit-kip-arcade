@@ -1,11 +1,12 @@
 {
   "id": "kip-arcade",
   "name": "Kip's Break Arcade",
-  "version": "1.0.0",
-  "description": "Five quick CRT mini-games for your study breaks: Coffee Drop, Espresso Cup Shuffle, Late to Lecture, Lo-Fi Beat Tapper and Untangle Kip's Signal.",
+  "version": "1.1.0",
+  "description": "Five quick CRT mini-games for your Pomodoro breaks, full screen like the arcade that used to ship with PolyKit: Coffee Drop, Espresso Cup Shuffle, Late to Lecture, Lo-Fi Beat Tapper and Untangle Kip's Signal. Break games give Kip XP.",
   "author": "AL-Sayed1",
   "homepage": "https://github.com/AL-Sayed1/polykit-kip-arcade",
   "polykit": ">=3.0.5",
+  "main": "main.js",
   "renderer": {
     "scripts": [
       "arcade/catalog.js",
@@ -29,16 +30,14 @@
     ],
     "styles": [
       "styles/arcade.css",
-      "styles/page.css",
       "styles/showcase.css"
     ]
   },
   "shortcuts": [
     {
       "name": "open",
-      "label": "Open Kip's Break Arcade",
-      "keys": "",
-      "view": "kip-arcade"
+      "label": "Open Kip's Break Arcade (Free Play)",
+      "keys": ""
     }
   ]
 }

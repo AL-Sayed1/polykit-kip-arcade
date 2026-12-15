@@ -19,12 +19,12 @@ It needs PolyKit 3.0.5 or newer.
 
 ## Use
 
-- Open **Arcade** in the sidebar, or type `arcade` (or a game's name) in Spotlight.
-- Pick a difficulty (Easy, Normal or Hard). Lo-Fi Beat Tapper also has Hardcore, plus Timed and 3-Strike Endless runs.
-- **Esc** or **P** pauses. **Full Screen** fills your screen.
-- **Settings → Addons** has three choices: open the arcade full screen every time, the cabinet frame, and Kip's screen colour in the games.
+- **On your break:** finish a Pomodoro focus session and press **Play Break Game**. It sits beside the Pomodoro button at the top, on Kip's card on Today and in the Pomodoro sheet, and desktop Kip offers it too. Kip draws a game for the break, and the game gives Kip XP when it ends.
+- **Free play:** type `arcade` (or a game's name) in Spotlight. Free play gives no XP. You can set a shortcut for it in **Settings → Keyboard Shortcuts**.
+- The arcade opens full screen. Its **Full Screen** button switches to a window over PolyKit, and the arcade remembers your choice. **Esc** or **P** pauses.
+- Lo-Fi Beat Tapper opens at Kip level 4 and Untangle Kip's Signal at level 7. Pick the cabinet frame in Kip's **Customize** sheet, on the Studio tab (Mint Phosphor at level 10, Sunset Gold at 15, Starlight at 18). Kip looks the same in the games as on his desk.
 
-Best scores are kept for each difficulty, on your computer, with the addon. Removing the addon removes them. The games are just for fun: they don't earn Kip XP.
+Best scores are kept for each difficulty, on your computer, with the addon. Removing the addon removes them and the XP its games gave Kip. Scores, the cabinet frame and the full-screen choice from the arcade that came with PolyKit 3.0.4 and older are carried over the first time; the XP that arcade gave Kip stays with him.
 
 Full docs are in PolyKit's Help once the addon is installed (**Kip's Break Arcade**, next to Pomodoro).
 
