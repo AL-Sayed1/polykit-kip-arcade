@@ -5,6 +5,7 @@
   "description": "Five quick CRT mini-games for your Pomodoro breaks, full screen like the arcade that used to ship with PolyKit: Coffee Drop, Espresso Cup Shuffle, Late to Lecture, Lo-Fi Beat Tapper and Untangle Kip's Signal. Break games give Kip XP.",
   "author": "AL-Sayed1",
   "homepage": "https://github.com/AL-Sayed1/polykit-kip-arcade",
+  "logo": "logo.png",
   "polykit": ">=3.1.0",
   "main": "main.js",
   "renderer": {
