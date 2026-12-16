@@ -34,7 +34,7 @@ test('there is no sidebar page: the arcade opens on a full-screen stage', async 
 test('a finished focus session offers Play Break Game, in Pomodoro mode, and the game gives Kip XP', async () => {
   const h = await loadAddon(DIR, { quiet: true, kipLevel: 2 });
   try {
-    const action = h.app.breakActions[0];
+    const action = h.app.pomodoroActions[0];
     assert.equal(action.key, 'kip-arcade:play');
     assert.equal(action.label, 'Play Break Game');
     const game = () => h.topbarButtons().find((b) => b.id === 'play');
@@ -44,7 +44,7 @@ test('a finished focus session offers Play Break Game, in Pomodoro mode, and the
     assert.equal(game().hidden, false, 'Game shows next to the Pomodoro button in the break');
     const drawn = h.app.api.storage.get('breakGame');
     assert.ok(['coffee_drop', 'cup_shuffle', 'late_lecture'].includes(drawn), `only unlocked games are drawn (${drawn})`);
-    await h.runBreakAction('play');
+    await h.runPomodoroAction('play');
     assert.ok(h.app.stage && !h.app.stage.closed);
     assert.match(h.app.stage.element.textContent, /POMODORO BREAK REWARD/);
     assert.equal(h.app.api.storage.get('breakGame'), drawn, 'no re-roll in the same break');

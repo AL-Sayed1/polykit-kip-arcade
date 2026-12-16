@@ -15,16 +15,16 @@ An official addon for [PolyKit](https://github.com/AL-Sayed1/polykit): five quic
 1. Download [kip-arcade.pkaddon](https://github.com/AL-Sayed1/polykit-kip-arcade/releases/latest/download/kip-arcade.pkaddon) from the [latest release](https://github.com/AL-Sayed1/polykit-kip-arcade/releases/latest).
 2. Double-click it, or in PolyKit open **Settings → Addons** and install the file.
 
-It needs PolyKit 3.0.5 or newer.
+It needs PolyKit 3.1.0 or newer.
 
 ## Use
 
-- **On your break:** finish a Pomodoro focus session and press **Play Break Game**. **Game** shows right after the Pomodoro button at the top, and the full button is on Kip's card on Today and in the Pomodoro sheet, and desktop Kip offers it too. Kip draws a game for the break, and the game gives Kip XP when it ends.
+- **On your break:** finish a Pomodoro focus session and press **Game**, right after the Pomodoro button at the top, or **Play Break Game** in the Pomodoro sheet or on the Pomodoro card on Today. Kip draws a game for the break, and the game gives Kip XP when it ends.
 - The games open only on a break you earned: there is no arcade page, Spotlight entry or shortcut for them.
 - The arcade opens full screen. Its **Full Screen** button switches to a window over PolyKit, and the arcade remembers your choice. **Esc** or **P** pauses.
 - Lo-Fi Beat Tapper opens at Kip level 4 and Untangle Kip's Signal at level 7. Pick the cabinet frame in Kip's **Customize** sheet, on the Studio tab (Mint Phosphor at level 10, Sunset Gold at 15, Starlight at 18). Kip looks the same in the games as on his desk.
 
-Best scores are kept for each difficulty, on your computer, with the addon. Removing the addon removes them and the XP its games gave Kip. Scores, the cabinet frame and the full-screen choice from the arcade that came with PolyKit 3.0.4 and older are carried over the first time; the XP that arcade gave Kip stays with him.
+Best scores are kept for each difficulty, on your computer, with the addon. Removing the addon removes them and the XP its games gave Kip. The full-screen choice from the arcade that came with PolyKit 3.0.4 and older is carried over the first time; its scores and XP are not.
 
 Full docs are in PolyKit's Help once the addon is installed (**Kip's Break Arcade**, next to Pomodoro).
 

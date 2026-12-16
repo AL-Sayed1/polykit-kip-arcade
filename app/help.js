@@ -20,7 +20,7 @@
           blocks: [
             ['steps', [
               'Finish a Pomodoro focus session. Kip draws a game for your break from the ones you have unlocked.',
-              'Press {ui:Play Break Game}: {ui:Game} shows right after the Pomodoro button at the top, and the button is on Kip\'s card on Today, in the Pomodoro sheet and on the Pomodoro card. Desktop Kip offers it too.',
+              'Press {ui:Game}, right after the Pomodoro button at the top, or {ui:Play Break Game} in the Pomodoro sheet or on the Pomodoro card on Today.',
               'Choose a difficulty: {ui:Easy}, {ui:Normal} or {ui:Hard}, then press the start button. The game gives Kip XP when it ends.',
               'Press {key:Esc} or {key:P} to pause. When the break is over, Kip tells you so.',
             ]],
@@ -49,7 +49,7 @@
             ['p', 'Best scores are kept for each difficulty. Lo-Fi Beat Tapper also has a {ui:Hardcore} difficulty with one life, and lets you choose {ui:Timed (45s)} or {ui:3-Strike Endless}.'],
             ['p', 'The arcade opens full screen. Its {ui:Full Screen} button, on the menu and in the pause screen, switches between full screen and a window over PolyKit, and the arcade remembers your choice.'],
             ['p', 'Kip looks the same in the games as on his desk. The cabinet frame is in Kip\'s Customize sheet, on the Studio tab: Mint Phosphor at level 10, Sunset Gold at 15 and Starlight at 18.'],
-            ['note', 'Your scores and choices are kept with the addon, and removing the addon removes them and the XP its games gave Kip. Scores and XP from the arcade that came with PolyKit 3.0.4 and older are carried over the first time.'],
+            ['note', 'Your scores and choices are kept with the addon, and removing the addon removes them and the XP its games gave Kip.'],
           ],
         },
       ],

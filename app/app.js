@@ -122,7 +122,7 @@ PolyKitAddons.register('kip-arcade', async (api) => {
   // A finished focus session draws a game from those Kip has unlocked; it stays the break's game (no re-roll).
   const pickBreakGame = () => Arcade.pickRandomGameId(Math.random, level());
   api.pomodoro.onChange((now, before) => {
-    if (now.earnedBreak && !before.earnedBreak) api.storage.set('breakGame', pickBreakGame());
+    if (now.focusCompleted && !before.focusCompleted) api.storage.set('breakGame', pickBreakGame());
     if (before.phase !== 'focus' && now.phase === 'focus') {
       api.storage.remove('breakGame');
       // The break is over: a break game in progress says so (and Kip shows up to say it).
@@ -140,10 +140,13 @@ PolyKitAddons.register('kip-arcade', async (api) => {
   }
 
   const GAME_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="17.5" cy="13" r="1" fill="currentColor"/></svg>';
-  api.pomodoro.addBreakAction({
+  // A break is earned when a finished focus session started it.
+  const earned = (now) => now.phase !== 'focus' && now.focusCompleted;
+  api.pomodoro.addAction({
     id: 'play',
     label: 'Play Break Game',
     title: 'Play a break game: Kip earns XP',
+    when: earned,
     run: playBreakGame,
   });
   // The Game button in the top bar, right after the Pomodoro button, while an earned break is on.
@@ -158,7 +161,7 @@ PolyKitAddons.register('kip-arcade', async (api) => {
     hidden: true,
     onClick: playBreakGame,
   });
-  const showGameButton = (now) => gameButton.setHidden(!now.earnedBreak);
+  const showGameButton = (now) => gameButton.setHidden(!earned(now));
   showGameButton(api.pomodoro.state());
   api.pomodoro.onChange(showGameButton);
 
