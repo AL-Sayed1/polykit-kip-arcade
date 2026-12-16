@@ -9,8 +9,8 @@ This repo is **AL-Sayed1/polykit-kip-arcade**: the official PolyKit addon with f
 - Every commit is a new commit on top of `main`. Never amend, squash, rebase or force-push `main`.
 - Commits are authored by `AL-Sayed1` (`153854740+AL-Sayed1@users.noreply.github.com`), with no `Co-Authored-By` or "Generated with" lines.
 - Never delete a branch whose commits are not on `main` or another branch.
-- A release is made only by the **Release** workflow (`.github/workflows/release.yml`, run by hand). It needs `.github/release-notes/v<version>.md` for the version in `addon.json`. Bump `version` in `addon.json` and write the notes in the same change.
-- CI (`check.yml`) and the Release workflow check out PolyKit's `main` for the `pkaddon` tool. If the addon needs a new PolyKit hook, push PolyKit first, or CI here fails.
+- A release is made only by the **Addons** workflow (`.github/workflows/addons.yml`) when a new `version` in `addon.json` reaches `main`. Bump `version` with any change to the addon, and write `.github/release-notes/v<version>.md` in the same change. Never edit `addons.json` by hand.
+- The Addons workflow uses PolyKit's `main` for the Action and the `pkaddon` tool. If the addon needs a new PolyKit hook, push PolyKit first, or CI here fails.
 
 ## 2. The addon stays an addon
 

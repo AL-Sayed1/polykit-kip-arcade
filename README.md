@@ -38,7 +38,7 @@ node ../polykit/ai-skill/skills/polykit-addon/scripts/pkaddon.js test .
 node ../polykit/ai-skill/skills/polykit-addon/scripts/pkaddon.js pack .
 ```
 
-`pack` writes `dist/kip-arcade-<version>.pkaddon`. Releases are made by the **Release** workflow, which checks, tests and packs the addon and attaches it as `kip-arcade.pkaddon`.
+`pack` writes `dist/kip-arcade-<version>.pkaddon`. To release, raise `version` in `addon.json` and push to `main`: the **Addons** workflow checks, tests and packs the addon, releases it as `kip-arcade-v<version>` with `kip-arcade.pkaddon`, and updates `addons.json`, which PolyKit reads. Never edit `addons.json` by hand.
 
 ## License
 
