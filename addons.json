@@ -19,11 +19,18 @@
         {
           "id": "window",
           "title": "Runs in the PolyKit window",
-          "detail": "It can see what PolyKit shows, including your Moodle data.",
-          "tone": ""
+          "detail": "It can see your PolyKit data and do anything the window can, including installing other addons.",
+          "tone": "strong"
         }
       ],
       "versions": [
+        {
+          "version": "1.0.1",
+          "polykit": "3.1.0",
+          "url": "https://github.com/AL-Sayed1/polykit-kip-arcade/releases/download/kip-arcade-v1.0.1/kip-arcade.pkaddon",
+          "sha256": "fdec3a3932e1482146cca7b285dbc8ef78e2384d9e39a2c068a7b1199e754988",
+          "size": 1467527
+        },
         {
           "version": "1.0.0",
           "polykit": "3.1.0",
