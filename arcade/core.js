@@ -61,6 +61,7 @@
     let activeCleanup = null;
     let pauseHandler = null;
     let menuKeyListener = null;
+    let awayListener = null;
     let introTimer = null;
     let countdownTimer = null;
     let countdownStep = 0;
@@ -103,6 +104,10 @@
       if (menuKeyListener && typeof window !== 'undefined') {
         window.removeEventListener('keydown', menuKeyListener, true);
         menuKeyListener = null;
+      }
+      if (awayListener && typeof window !== 'undefined') {
+        window.removeEventListener('blur', awayListener);
+        awayListener = null;
       }
       if (typeof activeCleanup === 'function') {
         try {
@@ -603,6 +608,11 @@
           }
         };
         window.addEventListener('keydown', menuKeyListener, true);
+        // Switching to another window must not cost the run.
+        awayListener = () => {
+          if (isPlayStageActive && !isGameFinished && (!isPaused || countdownTimer)) setPausedState(true);
+        };
+        window.addEventListener('blur', awayListener);
       }
 
       mountGameBody(meta, prefs);

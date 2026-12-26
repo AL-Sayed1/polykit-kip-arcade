@@ -50,7 +50,7 @@
   }
 
   // =========================================================================
-  // GAME 2: ESPRESSO CUP SHUFFLE (Scales Cup Count 3 -> 4 -> 5, Fair Speed)
+  // GAME 2: ESPRESSO CUP SHUFFLE (Scales Cup Count 3 -> 4 -> 5 -> 6, Fair Speed)
   // =========================================================================
   function mountCupShuffle({
     stageEl,

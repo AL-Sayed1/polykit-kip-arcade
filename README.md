@@ -5,7 +5,7 @@ An official addon for [PolyKit](https://github.com/AL-Sayed1/polykit): five quic
 | Game | What you do |
 | --- | --- |
 | Coffee Drop | Drop and merge coffee, from a single bean up to the Golden Grad Cap. |
-| Espresso Cup Shuffle | Follow the Golden Bean as the cups shuffle, from 3 cups up to 5. |
+| Espresso Cup Shuffle | Follow the Golden Bean as the cups shuffle, from 3 cups up to 6. |
 | Late to Lecture | An endless runner: hop textbooks and warning signs, duck paper planes. |
 | Lo-Fi Beat Tapper | Tap and hold falling notes in time with lo-fi chimes. |
 | Untangle Kip's Signal | Rotate tiles to power Kip back on before the clock runs out. |

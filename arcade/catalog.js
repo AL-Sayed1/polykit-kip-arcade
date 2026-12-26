@@ -50,8 +50,8 @@
       title: 'Espresso Cup Shuffle',
       shortTitle: 'Cup Shuffle',
       badge: 'SHELL GAME',
-      tagline: 'Track the Golden Bean as cups scale from 3 up to 5.',
-      controls: 'Click a cup or press 1 to 5 to guess.',
+      tagline: 'Track the Golden Bean as cups scale from 3 up to 6.',
+      controls: 'Click a cup or press its number to guess.',
     },
     {
       id: 'signal_untangle',
@@ -129,9 +129,9 @@
     },
     cup_shuffle: {
       difficulties: {
-        easy: { label: 'Easy', summary: 'Starts with 3 cups, grows to 4 max with relaxed swaps.' },
-        normal: { label: 'Normal', summary: 'Scales from 3 to 5 cups at a steady pace.' },
-        hard: { label: 'Hard', summary: 'Starts with 4 cups, reaches 5 early, crisp swap rhythm.' },
+        easy: { label: 'Easy', summary: 'Starts with 3 cups, grows to 5 with relaxed swaps.' },
+        normal: { label: 'Normal', summary: 'Scales from 3 to 6 cups at a steady pace.' },
+        hard: { label: 'Hard', summary: 'Starts with 4 cups, reaches 6, crisp swap rhythm.' },
       },
       options: [
         {

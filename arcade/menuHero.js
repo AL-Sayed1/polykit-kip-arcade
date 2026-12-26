@@ -44,7 +44,7 @@
           <div class="kip-arcade-hero-left">
             <div class="kip-arcade-hero-kicker mono">ESPRESSO BAR SHELL TABLE · EDITION 02</div>
             <h3 class="kip-arcade-hero-title">${meta.title}</h3>
-            <div class="kip-arcade-hero-lead">Keep your eyes glued on the Golden Bean as cups multiply from 3 to 5.</div>
+            <div class="kip-arcade-hero-lead">Keep your eyes glued on the Golden Bean as cups multiply from 3 to 6.</div>
           </div>
           <div class="kip-arcade-hero-art kip-arcade-hero-stage-art">
             ${kipPortrait}

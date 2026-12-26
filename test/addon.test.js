@@ -155,3 +155,22 @@ test('Help gets the arcade page, its demo and a section on the Pomodoro page, an
     await h.close();
   }
 });
+
+test('switching to another window pauses the game', async () => {
+  const h = await loadAddon(DIR, { quiet: true, kipLevel: 7 });
+  try {
+    cheat(h).action();
+    await h.settle();
+    const stage = h.app.stage.element;
+    stage.querySelector('[data-arcade-pick="signal_untangle"]').click();
+    stage.querySelector('#btn-arcade-start-game').click();
+    const overlay = stage.querySelector('#kip-arcade-pause-overlay');
+    assert.equal(overlay.classList.contains('hidden'), true);
+    h.app.fire(h.app.document, 'blur');
+    assert.equal(overlay.classList.contains('hidden'), false, 'paused');
+    assert.equal(stage.querySelector('#btn-arcade-pause').textContent, 'Resume');
+    assert.deepEqual(errors(h), []);
+  } finally {
+    await h.close();
+  }
+});
