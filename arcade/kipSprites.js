@@ -4,7 +4,7 @@
   'use strict';
   const inNode = typeof module !== 'undefined' && Boolean(module.exports);
   const parts = (root.KipArcadeParts = root.KipArcadeParts || {});
-  const { ARCADE_PHOSPHOR_MAP, readActiveKipCustom } = parts.catalog;
+  const { ARCADE_PHOSPHOR_MAP, ARCADE_SHELL_MAP, readActiveKipCustom } = parts.catalog;
   const { drawArt } = parts.art;
 
   // =========================================================================
@@ -40,9 +40,20 @@
 
     const layerY = -28 * sy;
     drawArt(ctx, 'kip', KIP_POSES[pose], -18 * sx, pose === 'idle' ? layerY : -22 * sy, 112 * sx, 100 * sy);
-    const row = Math.max(0, KIP_SCREEN_ROWS.indexOf(theme));
+    const row = KIP_SCREEN_ROWS.indexOf(theme);
     const col = Math.max(0, KIP_FACES.indexOf(face));
-    drawArt(ctx, 'screens', row * KIP_FACES.length + col, 9 * sx, 11 * sy, 43 * sx, 36 * sy);
+    if (row >= 0) {
+      drawArt(ctx, 'screens', row * KIP_FACES.length + col, 9 * sx, 11 * sy, 43 * sx, 36 * sy);
+    } else {
+      const pTheme = ARCADE_PHOSPHOR_MAP[theme] || ARCADE_PHOSPHOR_MAP.amber;
+      ctx.fillStyle = pTheme.top;
+      ctx.fillRect(10 * sx, 12 * sy, 41 * sx, 34 * sy);
+      ctx.fillStyle = pTheme.primary;
+      ctx.font = `700 ${Math.max(10, Math.round(14 * sy))}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(face, 30.5 * sx, 29 * sy);
+    }
     for (const [key, cell] of Object.entries(KIP_ACCESSORY_CELLS)) {
       if (acc[key]) drawArt(ctx, 'kip', cell, -18 * sx, layerY, 112 * sx, 100 * sy);
     }
@@ -75,10 +86,12 @@
     ctx.restore();
   }
 
-  function buildMiniKipSvg({ face = '>_', phosphorTheme, accessories, idPrefix = 'mk_', solved = false, size = 62 } = {}) {
+  function buildMiniKipSvg({ face = '>_', phosphorTheme, shell, accessories, idPrefix = 'mk_', solved = false, size = 62 } = {}) {
     const custom = readActiveKipCustom();
     const themeKey = phosphorTheme || custom.phosphorTheme || 'amber';
     const pTheme = ARCADE_PHOSPHOR_MAP[themeKey] || ARCADE_PHOSPHOR_MAP.amber;
+    const shellKey = shell || custom.shell || 'terracotta';
+    const sTheme = ARCADE_SHELL_MAP[shellKey] || ARCADE_SHELL_MAP.terracotta;
     const acc = accessories || custom.accessories || {};
     const p = String(idPrefix || 'mk_').replace(/[^A-Za-z0-9_-]/g, '');
 
@@ -132,9 +145,9 @@
       <svg viewBox="0 0 96 76" width="${size}" height="${Math.round((size * 76) / 96)}" class="kip-arcade-warm-kip-svg" aria-hidden="true">
         <defs>
           <linearGradient id="${p}chassis" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#D9643A"/>
-            <stop offset="55%" stop-color="#B04221"/>
-            <stop offset="100%" stop-color="#742812"/>
+            <stop offset="0%" stop-color="${sTheme.top}"/>
+            <stop offset="55%" stop-color="${sTheme.mid}"/>
+            <stop offset="100%" stop-color="${sTheme.bot}"/>
           </linearGradient>
           <radialGradient id="${p}screen" cx="48%" cy="44%" r="60%">
             <stop offset="0%" stop-color="${pTheme.top}"/>
@@ -149,7 +162,7 @@
         ${headphonesSvg}
         <rect x="18" y="67" width="12" height="5" rx="2" fill="#17120F"/>
         <rect x="66" y="67" width="12" height="5" rx="2" fill="#17120F"/>
-        <rect x="10" y="10" width="76" height="59" rx="12" fill="url(#${p}chassis)" stroke="#3D170C" stroke-width="2"/>
+        <rect x="10" y="10" width="76" height="59" rx="12" fill="url(#${p}chassis)" stroke="${sTheme.stroke}" stroke-width="2"/>
         <rect x="16" y="18" width="49" height="42" rx="7" fill="#241B17" stroke="#4A271B" stroke-width="1.3"/>
         <rect x="19" y="21" width="43" height="36" rx="5" fill="url(#${p}screen)" stroke="#703E1A" stroke-width="1.2"/>
         ${faceMarkup}
@@ -179,12 +192,13 @@
     }
     const custom = compCtx.custom || readActiveKipCustom();
     const p = ARCADE_PHOSPHOR_MAP[custom.phosphorTheme] || ARCADE_PHOSPHOR_MAP.amber;
+    const sh = ARCADE_SHELL_MAP[custom.shell] || ARCADE_SHELL_MAP.terracotta;
     return `
       <svg viewBox="0 0 360 214" class="crt-scene-svg" role="img" aria-label="Kip CRT Intro">
         <defs>
           <linearGradient id="zoom_fb_chassis" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#D9643A" />
-            <stop offset="100%" stop-color="#742812" />
+            <stop offset="0%" stop-color="${sh.top}" />
+            <stop offset="100%" stop-color="${sh.bot}" />
           </linearGradient>
           <radialGradient id="zoom_fb_glow" cx="0.5" cy="0.5" r="0.6">
             <stop offset="0%" stop-color="${p.top}" />

@@ -13,6 +13,7 @@
     const kipPortrait = buildMiniKipSvg({
       face: gameId === 'late_lecture' ? 'O_O' : gameId === 'lofi_tapper' ? '^_^' : '>_',
       phosphorTheme: prefs?.phosphorTheme || custom.phosphorTheme || 'amber',
+      shell: custom.shell || 'terracotta',
       accessories: custom.accessories || {},
       idPrefix: `hero_${gameId}_`,
       size: 66,

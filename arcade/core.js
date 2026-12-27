@@ -155,6 +155,7 @@
             ${buildMiniKipSvg({
               face: 'O_O',
               phosphorTheme: custom.phosphorTheme || 'amber',
+              shell: custom.shell || 'terracotta',
               accessories: custom.accessories || {},
               idPrefix: 'breakkip_',
               size: 70,

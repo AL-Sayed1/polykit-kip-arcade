@@ -15,10 +15,13 @@ test('arcade text has no em or en dashes; countdown and on-screen Kip games', ()
   }
 });
 
-test('mini Kip SVG takes the screen colour and an id prefix', () => {
+test('mini Kip SVG takes the screen colour, shell colour and an id prefix', () => {
   const svg = arcade.buildMiniKipSvg({ face: '^_^', phosphorTheme: 'mint', accessories: { glasses: true }, idPrefix: 'testmk_', solved: true });
   assert.equal(svg.includes('testmk_chassis'), true);
   assert.equal(svg.includes('#7CF2B8'), true);
+  const styled = arcade.buildMiniKipSvg({ face: '>_', phosphorTheme: 'grape', shell: 'seafoam', idPrefix: 'v43_' });
+  assert.equal(styled.includes('#D3A4FF'), true);
+  assert.equal(styled.includes('#58B29F'), true);
 });
 
 test('Late to Lecture: wide field, varied obstacle rhythm, never below the fair gap', () => {

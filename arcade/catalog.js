@@ -18,6 +18,18 @@
     coral: { primary: '#FF9678', glow: '#E05A40', secondary: '#FFE5DD', top: '#2E1510', bot: '#130705' },
     ice: { primary: '#84D9FF', glow: '#4BA3DC', secondary: '#E5F7FF', top: '#0E2233', bot: '#050C14' },
     paper: { primary: '#F5EFE4', glow: '#C4B9A9', secondary: '#FFFFFF', top: '#27231E', bot: '#100E0B' },
+    grape: { primary: '#D3A4FF', glow: '#9A6BD0', secondary: '#F6EAFF', top: '#24163A', bot: '#100919' },
+  };
+
+  const ARCADE_SHELL_MAP = {
+    terracotta: { top: '#D9643A', mid: '#B04221', bot: '#742812', stroke: '#3D170C' },
+    seafoam: { top: '#58B29F', mid: '#358A80', bot: '#1F5F5C', stroke: '#123A3A' },
+    butter: { top: '#EFC25F', mid: '#CF9A3A', bot: '#9C6A20', stroke: '#6A4413' },
+    midnight: { top: '#5560A8', mid: '#3B4280', bot: '#262A52', stroke: '#15172E' },
+    bubblegum: { top: '#E87BA6', mid: '#C45384', bot: '#8F3560', stroke: '#5A1F3D' },
+    walnut: { top: '#8C5832', mid: '#6D4126', bot: '#4B2A18', stroke: '#2C1810' },
+    clear: { top: '#A9D6DA', mid: '#78B3BD', bot: '#3F7F8C', stroke: '#24505C' },
+    gold: { top: '#EFB63F', mid: '#C98A26', bot: '#8F5D17', stroke: '#5A390D' },
   };
 
   function readActiveKipCustom() {
@@ -27,13 +39,14 @@
       if (look && typeof look === 'object') {
         return {
           phosphorTheme: look.phosphorTheme || 'amber',
+          shell: look.shell || 'terracotta',
           accessories: look.accessories && typeof look.accessories === 'object' ? look.accessories : {},
           windowScene: look.windowScene || 'auto',
           arcadeFlair: look.arcadeFlair || 'classic',
         };
       }
     } catch {}
-    return { phosphorTheme: 'amber', accessories: {}, windowScene: 'auto', arcadeFlair: 'classic' };
+    return { phosphorTheme: 'amber', shell: 'terracotta', accessories: {}, windowScene: 'auto', arcadeFlair: 'classic' };
   }
 
   const GAMES = [
@@ -458,6 +471,7 @@
     GAMES_WITH_ONSCREEN_KIP,
     LATE_LECTURE_BOUNDS,
     ARCADE_PHOSPHOR_MAP,
+    ARCADE_SHELL_MAP,
     readActiveKipCustom,
     GAMES,
     DIFFICULTIES,

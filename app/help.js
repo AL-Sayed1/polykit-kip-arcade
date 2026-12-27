@@ -48,7 +48,7 @@
           blocks: [
             ['p', 'Best scores are kept for each difficulty. Lo-Fi Beat Tapper also has a {ui:Hardcore} difficulty with one life, and lets you choose {ui:Timed (45s)} or {ui:3-Strike Endless}.'],
             ['p', 'The arcade opens full screen. Its {ui:Full Screen} button, on the menu and in the pause screen, switches between full screen and a window over PolyKit, and the arcade remembers your choice.'],
-            ['p', 'Kip looks the same in the games as on his desk. The cabinet frame is in Kip\'s Customize sheet, on the Studio tab: Mint Phosphor at level 10, Sunset Gold at 15 and Starlight at 18.'],
+            ['p', 'Kip looks the same in the games as on his desk. The cabinet frame is in Kip\'s wardrobe, on the Room shelf: Mint Phosphor at level 10, Sunset Gold at 15 and Starlight at 18.'],
             ['note', 'Your scores and choices are kept with the addon, and removing the addon removes them and the XP its games gave Kip.'],
           ],
         },
