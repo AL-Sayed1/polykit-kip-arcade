@@ -1,9 +1,12 @@
-'use strict';
-// Arcade tuning tables and runner fairness (moved from PolyKit's own tests with the games).
+// The rules of each game, played without a screen: every run is fair, gets harder and ends.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const arcade = require('./load')();
+const load = require('./load');
+const parts = load();
+const { seeded } = load;
+const DIFFICULTIES = parts.catalog.DIFFICULTIES;
+const arcade = { ...parts.lateLecture, ...parts.signalUntangle };
 
 const T = arcade.LATE_TUNING;
 const ACTIONS = [{}, { jumpPressed: true }, { jumpReleased: true }, { down: true }];
@@ -104,73 +107,8 @@ test('Late to Lecture fairness: every obstacle pair at minimum gap is clearable 
   }
 });
 
-test('Cup, signal, coffee and lo-fi tuning curves', () => {
-  for (const diff of arcade.DIFFICULTIES) {
-    let prev = arcade.getCupShuffleRoundPlan(1, diff);
-    for (let r = 2; r <= 30; r++) {
-      const plan = arcade.getCupShuffleRoundPlan(r, diff);
-      assert.ok(plan.swaps >= prev.swaps && plan.swapMs <= prev.swapMs && plan.cups >= prev.cups);
-      assert.ok(plan.swapMs >= arcade.CUP_TUNING[diff].floorMs && plan.swaps <= arcade.CUP_TUNING[diff].maxSwaps);
-      prev = plan;
-    }
-    assert.ok(arcade.getSignalTimeBonus(5, diff) > arcade.getSignalTimeBonus(3, diff));
-    const chart = arcade.generateLofiChart(diff);
-    assert.ok(chart.notes.every((n) => n.hitMs % 325 === 0 && n.holdMs % 325 === 0), `${diff} notes off the beat grid`);
-    for (let n = 1; n < chart.notes.length; n++) {
-      assert.ok(chart.notes[n].hitMs > chart.notes[n - 1].hitMs + chart.notes[n - 1].holdMs);
-    }
-  }
-  assert.equal(arcade.pickCoffeeSpawnTier(0, () => 0.99), 0);
-  assert.equal(arcade.pickCoffeeSpawnTier(3, () => 0.99), 1);
-  assert.equal(arcade.pickCoffeeSpawnTier(20, () => 0.999), 3);
-  assert.equal(arcade.COFFEE_TUNING.physics.normal.overflowFrames, 150);
-});
-
-test('Lo-Fi songs vary bar to bar and between runs, and stay playable', () => {
-  const seeded = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const HALF = arcade.LOFI_TUNING.BEAT_MS / 2;
-  for (const cells of Object.values(arcade.LOFI_CELLS)) {
-    for (const cell of [...cells.tap, ...cells.hold]) {
-      assert.match(cell, /^(?:x|o=+|\.)*\.$/, `${cell} is eight slots ending on a rest`);
-      assert.equal(cell.length, 8, cell);
-    }
-  }
-  const perSecond = {};
-  for (const [diff, mode] of [['easy', 'timed'], ['normal', 'timed'], ['hard', 'timed'], ['normal', 'strikes'], ['normal', 'hardcore']]) {
-    for (let seed = 1; seed <= 40; seed++) {
-      const chart = arcade.generateLofiChart(diff, { playMode: mode, rng: seeded(seed * 97) });
-      const { notes, lanes } = chart;
-      const bars = new Map();
-      for (const n of notes) {
-        const bar = Math.floor((n.hitMs - 1300) / (HALF * 8));
-        bars.set(bar, `${bars.get(bar) || ''}${(n.hitMs - 1300) / HALF - bar * 8}:${n.lane}/${n.holdMs} `);
-      }
-      assert.ok(new Set(bars.values()).size >= bars.size * 0.8, `${diff} ${mode} seed ${seed} repeats bars`);
-      for (let i = 1; i < notes.length; i++) {
-        const gap = (notes[i].hitMs - notes[i - 1].hitMs) / HALF;
-        assert.ok(gap >= (diff === 'easy' ? 2 : 1), `${diff} notes too close`);
-        if (gap === 1) assert.ok(Math.abs(notes[i].lane - notes[i - 1].lane) <= 1, 'quick notes stay on neighbouring lanes');
-        if (i > 1) assert.ok(!(notes[i].lane === notes[i - 1].lane && notes[i].lane === notes[i - 2].lane), 'one lane three times running');
-      }
-      for (let lane = 0; lane < lanes; lane++) {
-        const share = notes.filter((n) => n.lane === lane).length / notes.length;
-        assert.ok(share >= 0.6 / lanes && share <= 1.5 / lanes, `${diff} lane ${lane} carries ${Math.round(share * 100)}%`);
-      }
-      if (mode === 'timed') {
-        assert.ok(notes.every((n) => n.hitMs + n.holdMs <= 43800));
-        perSecond[diff] = (perSecond[diff] || 0) + notes.length / 42 / 40;
-      }
-    }
-  }
-  assert.ok(perSecond.easy < perSecond.normal && perSecond.normal < perSecond.hard, JSON.stringify(perSecond));
-  assert.ok(perSecond.easy <= 1.4 && perSecond.hard <= 2.4, JSON.stringify(perSecond));
-  const song = (seed) => arcade.generateLofiChart('normal', { rng: seeded(seed) }).notes.map((n) => `${n.hitMs}:${n.lane}`).join();
-  assert.notEqual(song(5), song(6));
-});
-
-test('Signal puzzle keeps getting harder and the clock stays tight', () => {
-  const seeded = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (const diff of arcade.DIFFICULTIES) {
+test('Signal keeps getting harder and the clock stays tight', () => {
+  for (const diff of DIFFICULTIES) {
     let prevCells = 0;
     let prevPath = 0;
     for (let board = 0; board < 12; board++) {
@@ -195,42 +133,151 @@ test('Signal puzzle keeps getting harder and the clock stays tight', () => {
   assert.ok(arcade.SIGNAL_TUNING.normal.startSec <= 35);
 });
 
-test('Lo-Fi endless runs speed up gradually; timed runs stay steady', () => {
-  const { ramp } = arcade.LOFI_TUNING;
-  assert.deepEqual(arcade.getLofiClock(90000, null), { songMs: 90000, rate: 1 });
-  for (const [diff, profile] of Object.entries(ramp)) {
-    let prev = arcade.getLofiClock(0, profile);
+test('Signal: a dressed wall can always be solved, bolted sets are right, and the current is drawn as it flows', () => {
+  for (const diff of DIFFICULTIES) {
+    for (const boards of [0, 2, 4, 8, 12]) {
+      for (let seed = 1; seed <= 12; seed += 1) {
+        const rng = seeded(seed * 71 + boards);
+        const { rows, cols } = arcade.getCircuitGridSizeForBoard(boards, diff);
+        const wall = arcade.dressWall(arcade.generateCircuitPuzzle(rows, cols, rng, arcade.getCircuitMinPath(boards, diff)), boards, rng);
+        assert.equal(arcade.evaluateCircuitPower(wall).solved, false);
+        for (const tile of wall.flat()) {
+          if (tile.bolted && tile.onPath) assert.equal(tile.rot, tile.solvedRot, 'a set that cannot turn is already right');
+          if (tile.onPath) tile.rot = tile.solvedRot;
+        }
+        const power = arcade.evaluateCircuitPower(wall);
+        assert.equal(power.solved, true);
+        assert.equal(arcade.traceSignal(wall).size, power.poweredCells.size);
+      }
+    }
+  }
+  const quick = arcade.wallPoints({ size: 5, lit: 12, seconds: 20, storm: false, blind: false });
+  assert.ok(quick > arcade.wallPoints({ size: 5, lit: 12, seconds: 5, storm: false, blind: false }), 'time left counts');
+  assert.ok(arcade.wallPoints({ size: 5, lit: 12, seconds: 20, storm: true, blind: false }) > quick, 'a storm pays');
+});
+
+test('Planet Jam: two the same become the next one, two Suns go up, and a jar too full is lost', () => {
+  const { createTank, pickPlanet, PLANET_JAR, PLANET_TUNING } = parts.planetJam;
+  const { PLANETS } = parts.catalog;
+  const run = (tank, ms) => { for (let t = 0; t < ms; t += 16) if (tank.update(16)) return true; return false; };
+  for (let tier = 0; tier < PLANETS.length; tier += 1) {
+    const merges = [];
+    const tank = createTank({ onMerge: (m) => merges.push(m) });
+    const { r } = PLANETS[tier];
+    tank.add(PLANET_JAR.w / 2, PLANET_JAR.h - r, tier);
+    tank.add(PLANET_JAR.w / 2 + 2, PLANET_JAR.h - r * 2.6, tier);
+    run(tank, 1500);
+    assert.equal(merges.length, 1, PLANETS[tier].name);
+    const top = tier === PLANETS.length - 1;
+    assert.equal(merges[0].tier, top ? null : tier + 1);
+    assert.equal(merges[0].points, top ? PLANET_TUNING.BIG_BANG : PLANETS[tier + 1].points);
+    assert.equal(tank.bodies.length, top ? 0 : 1);
+  }
+  for (const diff of DIFFICULTIES) {
+    const rng = seeded(41);
+    const tank = createTank({ difficulty: diff });
+    let lost = false;
+    let n = 0;
+    for (; n < 400 && !lost; n += 1) { tank.add(rng() * PLANET_JAR.w, -30, pickPlanet(n, rng, diff)); lost = run(tank, 500); }
+    assert.ok(lost, `${diff}: a jar filled without care overflows`);
+    assert.ok(n > 12, `${diff}: but not within ${n} drops`);
+    for (const b of tank.bodies) assert.ok(b.x >= b.r - 2 && b.x <= PLANET_JAR.w - b.r + 2 && b.y <= PLANET_JAR.h - b.r + 2, 'nobody leaves through the glass');
+  }
+  for (let i = 0; i < 200; i += 1) assert.ok(pickPlanet(i, seeded(i + 1), 'hard') <= 4, 'only the five smallest are handed out');
+  assert.equal(pickPlanet(0, () => 0.99), 0);
+});
+
+test('Overdue: what hangs over is cut off, clean drops cost nothing and win width back, a miss ends it', () => {
+  const { createPile, pointsForBook, PILE_TUNING } = parts.overdue;
+  const dropAt = (pile, off) => { pile.moving.x = pile.moving.home + off; return pile.drop(); };
+  for (const diff of DIFFICULTIES) {
+    const cfg = PILE_TUNING[diff];
+    const pile = createPile({ difficulty: diff, rng: seeded(9) });
+    const cut = dropAt(pile, 20);
+    assert.equal(cut.clean, false);
+    assert.equal(cut.cut.w, 20);
+    assert.equal(cut.cut.side, 1);
+    assert.equal(pile.books.at(-1).w, PILE_TUNING.WIDTH - 20);
+    assert.equal(dropAt(pile, cfg.clean).clean, true, 'a hair off still counts');
+    assert.equal(pile.books.at(-1).w, PILE_TUNING.WIDTH - 20, 'and is lined up');
+    for (let i = 1; i < cfg.streak + 1; i += 1) dropAt(pile, 0);
+    assert.ok(pile.books.at(-1).w > PILE_TUNING.WIDTH - 20, 'a streak wins width back');
+    assert.ok(pile.books.every((b) => b.w <= PILE_TUNING.WIDTH));
+    const { height } = pile;
+    assert.equal(dropAt(pile, 119).miss, true);
+    assert.equal(pile.height, height);
+    assert.equal(pile.moving, null);
+    assert.equal(pile.drop(), null);
+  }
+  assert.ok(pointsForBook(true, 4) > pointsForBook(true, 1) && pointsForBook(true, 1) > pointsForBook(false, 0));
+});
+
+test('Lo-Fi: the records are the notes of the song, on the beat, and always playable', () => {
+  const { createChart, LOFI_TUNING } = parts.lofiTapper;
+  const { LOFI_SONGS, songNotes } = parts.songs;
+  for (const [id, song] of Object.entries(LOFI_SONGS)) {
+    assert.equal(song.lead.length, 32, id);
+    assert.equal(song.chords.length, 32, id);
+    for (const bar of song.lead) assert.equal(bar.split(' ').length, 16, `${id}: ${bar}`);
+    const tune = songNotes(song);
+    const step = song.beatMs / 4;
+    const counts = {};
+    for (const diff of [...DIFFICULTIES, 'hardcore']) {
+      for (let seed = 1; seed <= 12; seed += 1) {
+        const chart = createChart(diff, { song: id, rng: seeded(seed * 97) });
+        const { notes, lanes } = chart;
+        assert.equal(lanes, diff === 'hard' || diff === 'hardcore' ? 4 : 3);
+        counts[diff] = new Set(notes.map((n) => n.hitMs)).size;
+        assert.equal(new Set(notes.map((n) => n.lane)).size, lanes, `${diff} uses every lane`);
+        const beats = [...new Set(notes.map((n) => n.hitMs))];
+        for (const n of notes) {
+          const at = (n.hitMs - LOFI_TUNING.LEAD_IN_MS) / step;
+          const odd = Math.abs(at / 2 - Math.round(at / 2)) > 0.01;
+          const place = odd ? Math.floor(at / 2) * 2 + 1 : Math.round(at);
+          if (odd) assert.ok(Math.abs(at - Math.floor(at / 2) * 2 - 2 * LOFI_TUNING.SWING) < 1e-6, 'an off-beat note is as late as in the recording');
+          assert.ok(tune.some((q) => q.at === place % (song.lead.length * 16) && q.pitch === n.pitch), `${diff}: a record that is not in the tune`);
+          assert.ok(notes.every((q) => q === n || q.lane !== n.lane || q.hitMs >= n.hitMs + n.holdMs || q.hitMs < n.hitMs), 'nothing falls on a held record');
+        }
+        const lead = beats.map((ms) => notes.find((n) => n.hitMs === ms));
+        for (let i = 2; i < lead.length; i += 1) assert.ok(!(lead[i].lane === lead[i - 1].lane && lead[i].lane === lead[i - 2].lane), `${diff}: one lane three times running`);
+        for (let i = 1; i < lead.length; i += 1) assert.ok(lead[i].hitMs - lead[i - 1].hitMs >= step * (LOFI_TUNING.gap[LOFI_TUNING.level[diff]] - 0.13), `${diff}: too close`);
+      }
+    }
+    assert.ok(counts.easy * 1.4 < counts.normal && counts.normal * 1.15 < counts.hard, JSON.stringify(counts));
+  }
+});
+
+test('Lo-Fi: a single ends, an endless one speeds up smoothly, never runs out and allows a few misses', () => {
+  const { createChart, getLofiClock, multiplier, LOFI_TUNING } = parts.lofiTapper;
+  assert.deepEqual(getLofiClock(90000, null), { songMs: 90000, rate: 1 });
+  for (const [diff, profile] of Object.entries(LOFI_TUNING.ramp)) {
+    let prev = getLofiClock(0, profile);
     for (let t = 250; t <= 420000; t += 250) {
-      const now = arcade.getLofiClock(t, profile);
+      const now = getLofiClock(t, profile);
       assert.ok(now.rate >= prev.rate && now.rate - prev.rate < 0.002, `${diff} jumps at ${t}`);
-      assert.ok(Math.abs(now.songMs - prev.songMs - 250 * (now.rate + prev.rate) / 2) < 1.5, `${diff} song position jumps at ${t}`);
+      assert.ok(Math.abs(now.songMs - prev.songMs - (250 * (now.rate + prev.rate)) / 2) < 1.5, `${diff} song position jumps at ${t}`);
       prev = now;
     }
     assert.equal(prev.rate, profile.max);
-    assert.equal(arcade.getLofiClock(profile.graceMs, profile).rate, 1);
   }
-  assert.ok(ramp.easy.max < ramp.normal.max && ramp.normal.max < ramp.hard.max && ramp.hard.max < ramp.hardcore.max);
-  assert.ok(ramp.hardcore.graceMs < ramp.hard.graceMs);
-
-  // later bars of an endless chart are busier than the opening ones; a timed chart does not escalate
-  const seeded = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (const diff of ['easy', 'normal', 'hard', 'hardcore']) {
-    let early = 0;
-    let late = 0;
-    for (let seed = 1; seed <= 30; seed++) {
-      const chart = arcade.generateLofiChart(diff, { playMode: 'strikes', rng: seeded(seed * 71) });
-      const notes = [...chart.notes];
-      arcade.extendLofiNotes(notes, chart.cursor.nextStep, chart.cursor.nextMs, 230000, chart.lanes, chart.effDiff, chart.cursor.state);
-      early += notes.filter((n) => n.hitMs >= 20000 && n.hitMs < 60000).length / 40;
-      late += notes.filter((n) => n.hitMs >= 180000 && n.hitMs < 220000).length / 40;
-    }
-    assert.ok(late > early * 1.05, `${diff}: ${late.toFixed(1)} vs ${early.toFixed(1)}`);
+  const single = createChart('normal', { rng: seeded(3) });
+  assert.equal(single.maxLives, 0);
+  assert.ok(single.endMs > 40000 && single.endMs < 48000, 'a single fits in a break');
+  assert.ok(single.notes.every((n) => n.hitMs + n.holdMs <= single.endMs));
+  for (const [diff, playMode, lives] of [['easy', 'strikes', 3], ['normal', 'strikes', 3], ['hardcore', 'timed', 1]]) {
+    const chart = createChart(diff, { playMode, rng: seeded(5) });
+    assert.equal(chart.maxLives, lives);
+    assert.equal(chart.endMs, Infinity);
+    chart.fill(400000);
+    const inBars = (from, to) => chart.notes.filter((n) => n.hitMs >= LOFI_TUNING.LEAD_IN_MS + from * chart.barMs && n.hitMs < LOFI_TUNING.LEAD_IN_MS + to * chart.barMs).length;
+    assert.ok(chart.notes.at(-1).hitMs > 400000);
+    if (diff !== 'hardcore') assert.ok(inBars(32, 64) > inBars(0, 32), `${diff} asks for more the second time round`);
   }
-
-  assert.deepEqual(Object.keys(arcade.GAME_CONFIGS.lofi_tapper.difficulties), ['easy', 'normal', 'hard', 'hardcore']);
-  assert.equal(arcade.getScoreKeyForPrefs('lofi_tapper', { difficulty: 'hardcore' }), 'hardcore');
-  assert.equal(arcade.getScoreKeyForPrefs('lofi_tapper', { difficulty: 'normal', playMode: 'strikes' }), 'normal_strikes');
-  assert.equal(arcade.getScoreKeyForPrefs('late_lecture', { difficulty: 'hardcore' }), 'normal');
-  assert.equal(arcade.generateLofiChart('hardcore').maxLives, 1);
-  assert.deepEqual(Object.values(arcade.LOFI_KEY_LAYOUTS).map((k) => k.join('')), ['ASDF', 'DFJK']);
+  assert.deepEqual([0, 7, 8, 16, 24, 200].map(multiplier), [1, 1, 2, 3, 4, 4]);
+  assert.deepEqual(Object.keys(parts.catalog.GAME_CONFIGS.lofi_tapper.difficulties), ['easy', 'normal', 'hard', 'hardcore']);
+  const key = parts.stats.getScoreKeyForPrefs;
+  assert.equal(key('lofi_tapper', { difficulty: 'hardcore' }), 'hardcore');
+  assert.equal(key('lofi_tapper', { difficulty: 'normal', playMode: 'strikes' }), 'normal_strikes');
+  assert.equal(key('late_lecture', { difficulty: 'hardcore' }), 'normal');
+  assert.deepEqual(Object.values(parts.catalog.LOFI_KEY_LAYOUTS).map((k) => k.join('')), ['ASDF', 'DFJK']);
 });

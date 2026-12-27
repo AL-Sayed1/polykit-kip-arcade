@@ -1,0 +1,37 @@
+{
+ "hall": {
+  "seed": 1414624364,
+  "words": [ "pounce", "backflip", "ladder", "attic", "scarecrow", "fig", "notebook", "mint", "beige", "canyon", "cement", "truffle"
+ ]
+ },
+ "planet_jam": {
+  "seed": 1029175710,
+  "words": [ "mud", "orchard", "oyster", "paisley", "florist", "pumpkin", "wheelbarrow", "winch", "crouch", "pomegranate", "halftime", "walrus"
+ ]
+ },
+ "overdue": {
+  "seed": 3662469882,
+  "words": [ "stitch", "bottle", "steam", "sidewalk", "siesta", "ink", "mantis", "whiteout", "tusk", "visor", "huddle", "bookmark"
+ ]
+ },
+ "signal_untangle": {
+  "seed": 3119628889,
+  "words": [ "rebound", "faucet", "ladybug", "awning", "button", "steamroller", "jellyfish", "cobweb", "matte", "projector", "chess", "loofah"
+ ]
+ },
+ "late_lecture": {
+  "seed": 2525580306,
+  "words": [ "daisy", "tractor", "prance", "rustle", "giraffe", "caterpillar", "lichen", "bark", "jumpsuit", "tin", "sled", "hairpin"
+ ]
+ },
+ "rain": {
+  "seed": 3786230563,
+  "words": [ "sneaker", "tomato", "hike", "urchin", "sandstone", "birdbath", "ping", "olive", "hourglass", "jackhammer", "toffee", "bathrobe"
+ ]
+ },
+ "bus": {
+  "seed": 2921937344,
+  "words": [ "fig", "licorice", "laundromat", "hoodie", "simmer", "hourglass", "cider", "tentacle", "spotlight", "gauze", "typewriter", "whirr"
+ ]
+ }
+}

@@ -5,90 +5,40 @@
   const inNode = typeof module !== 'undefined' && Boolean(module.exports);
   const parts = (root.KipArcadeParts = root.KipArcadeParts || {});
 
-  const ARCADE_STORAGE_KEY = 'polykit_arcade_stats_v1';
   // Kip level that opens each locked mini-game; every other game is available from Lv 1.
   const GAME_UNLOCK_LEVELS = Object.freeze({ lofi_tapper: 4, signal_untangle: 7 });
-  const COUNTDOWN_GAMES = ['late_lecture', 'lofi_tapper', 'cup_shuffle'];
-  const GAMES_WITH_ONSCREEN_KIP = ['late_lecture', 'cup_shuffle', 'signal_untangle', 'lofi_tapper'];
-  const LATE_LECTURE_BOUNDS = { W: 880, H: 360, GROUND_Y: 298 };
-
-  const ARCADE_PHOSPHOR_MAP = {
-    amber: { primary: '#FFBE55', glow: '#E09132', secondary: '#FFF3D1', top: '#2D1D10', bot: '#120B06' },
-    mint: { primary: '#7CF2B8', glow: '#3EC987', secondary: '#E0FFF0', top: '#0E291D', bot: '#06110C' },
-    coral: { primary: '#FF9678', glow: '#E05A40', secondary: '#FFE5DD', top: '#2E1510', bot: '#130705' },
-    ice: { primary: '#84D9FF', glow: '#4BA3DC', secondary: '#E5F7FF', top: '#0E2233', bot: '#050C14' },
-    paper: { primary: '#F5EFE4', glow: '#C4B9A9', secondary: '#FFFFFF', top: '#27231E', bot: '#100E0B' },
-    grape: { primary: '#D3A4FF', glow: '#9A6BD0', secondary: '#F6EAFF', top: '#24163A', bot: '#100919' },
-  };
-
-  const ARCADE_SHELL_MAP = {
-    terracotta: { top: '#D9643A', mid: '#B04221', bot: '#742812', stroke: '#3D170C' },
-    seafoam: { top: '#58B29F', mid: '#358A80', bot: '#1F5F5C', stroke: '#123A3A' },
-    butter: { top: '#EFC25F', mid: '#CF9A3A', bot: '#9C6A20', stroke: '#6A4413' },
-    midnight: { top: '#5560A8', mid: '#3B4280', bot: '#262A52', stroke: '#15172E' },
-    bubblegum: { top: '#E87BA6', mid: '#C45384', bot: '#8F3560', stroke: '#5A1F3D' },
-    walnut: { top: '#8C5832', mid: '#6D4126', bot: '#4B2A18', stroke: '#2C1810' },
-    clear: { top: '#A9D6DA', mid: '#78B3BD', bot: '#3F7F8C', stroke: '#24505C' },
-    gold: { top: '#EFB63F', mid: '#C98A26', bot: '#8F5D17', stroke: '#5A390D' },
-  };
-
-  function readActiveKipCustom() {
-    try {
-      // The addon's app script sets parts.kipLook to Kip's look in PolyKit plus the arcade frame picked for him.
-      const look = typeof parts.kipLook === 'function' ? parts.kipLook() : null;
-      if (look && typeof look === 'object') {
-        return {
-          phosphorTheme: look.phosphorTheme || 'amber',
-          shell: look.shell || 'terracotta',
-          accessories: look.accessories && typeof look.accessories === 'object' ? look.accessories : {},
-          windowScene: look.windowScene || 'auto',
-          arcadeFlair: look.arcadeFlair || 'classic',
-        };
-      }
-    } catch {}
-    return { phosphorTheme: 'amber', shell: 'terracotta', accessories: {}, windowScene: 'auto', arcadeFlair: 'classic' };
-  }
-
+  const COUNTDOWN_GAMES = ['late_lecture', 'lofi_tapper'];
   const GAMES = [
     {
-      id: 'coffee_drop',
-      title: 'Coffee Drop',
-      shortTitle: 'Coffee Drop',
-      badge: 'PHYSICS MERGE',
-      tagline: 'Drop and merge coffee items up to the Golden Grad Cap.',
-      controls: 'Move mouse or A/D to aim, Click or Space to drop.',
+      id: 'planet_jam',
+      title: 'Planet Jam',
+      tagline: 'Two the same make one bigger. Fit the whole solar system in a jam jar.',
+      controls: 'Mouse or A and D to aim, click or Space to drop.',
     },
     {
-      id: 'cup_shuffle',
-      title: 'Espresso Cup Shuffle',
-      shortTitle: 'Cup Shuffle',
-      badge: 'SHELL GAME',
-      tagline: 'Track the Golden Bean as cups scale from 3 up to 6.',
-      controls: 'Click a cup or press its number to guess.',
+      id: 'overdue',
+      title: 'Overdue',
+      tagline: 'Stack your late library books. The returns desk has moved to the Moon.',
+      controls: 'Click or Space to drop the book. That is all of it.',
     },
     {
       id: 'signal_untangle',
       title: "Untangle Kip's Signal",
-      shortTitle: 'Signal Puzzle',
-      badge: 'CIRCUIT PUZZLE',
-      tagline: 'Rotate traces to power Kip back on. Grids grow and the clock gets tighter.',
-      controls: 'Click any tile or use Arrows + Space to rotate 90 degrees.',
+      tagline: 'Turn the wires, carry the current, wake Kip up.',
+      controls: 'Click to turn a tile, right click to turn it back. Or arrows and Space, X turns back.',
     },
     {
       id: 'late_lecture',
       title: 'Late to Lecture',
-      shortTitle: 'CRT Runner',
-      badge: 'ENDLESS RUNNER',
-      tagline: 'Hop textbooks and warning signs, duck paper planes.',
-      controls: 'Space/Up/W/Click to jump (hold for height), Down/S to duck or drop.',
+      tagline: 'One minute to nine. Run, jump, duck, do not look back.',
+      controls: 'Space, Up or click to jump, hold for higher. Down to duck, or to drop faster.',
     },
     {
       id: 'lofi_tapper',
       title: 'Lo-Fi Beat Tapper',
-      shortTitle: 'Lo-Fi Tapper',
-      badge: '3-LANE RHYTHM',
-      tagline: 'Tap and hold falling amber notes synced to lo-fi chimes.',
-      controls: 'Tap or hold A / S / D, Left / Down / Right, or click pads.',
+      tagline: 'Rooftop, headphones, three lanes. Keep the city lit.',
+      controls: 'Tap or hold A / S / D, the arrow keys, or click the lanes.',
+      tune: (prefs) => `${prefs.song}_base`, // the title screen plays the chosen song without its tune: that part is yours
     },
   ];
 
@@ -101,92 +51,92 @@
   });
   const getLofiKeys = (layout) => LOFI_KEY_LAYOUTS[layout] || LOFI_KEY_LAYOUTS.asdf;
 
-  const COFFEE_TIERS = [
-    { name: 'Coffee Bean', short: 'Bean', radius: 15, color: '#6E381B', rim: '#C97B4B', points: 4, asset: 'polykit-addon://kip-arcade/assets/coffee/tier_0_bean.png' },
-    { name: 'Cardamom Pod', short: 'Pod', radius: 20, color: '#678B4B', rim: '#A3C47C', points: 8, asset: 'polykit-addon://kip-arcade/assets/coffee/tier_1_cardamom.png' },
-    { name: 'Espresso Shot', short: 'Shot', radius: 26, color: '#A84B24', rim: '#F2985D', points: 16, asset: 'polykit-addon://kip-arcade/assets/coffee/tier_2_espresso.png' },
-    { name: 'Karak Cup', short: 'Karak', radius: 33, color: '#D98932', rim: '#FFD180', points: 32, asset: 'polykit-addon://kip-arcade/assets/coffee/tier_3_karak.png' },
-    { name: 'Ceramic Mug', short: 'Mug', radius: 41, color: '#C94D33', rim: '#FF9E7D', points: 64, asset: 'polykit-addon://kip-arcade/assets/coffee/tier_4_mug.png' },
-    { name: 'Iced Latte', short: 'Latte', radius: 50, color: '#4B969E', rim: '#8AD7DF', points: 128, asset: 'polykit-addon://kip-arcade/assets/coffee/tier_5_latte.png' },
-    { name: 'Study Flask', short: 'Flask', radius: 60, color: '#8E6EB8', rim: '#C5A9EC', points: 256, asset: 'polykit-addon://kip-arcade/assets/coffee/tier_6_flask.png' },
-    { name: 'Golden Grad Cap', short: 'Grad Cap', radius: 72, color: '#E09132', rim: '#FFE08A', points: 512, asset: 'polykit-addon://kip-arcade/assets/coffee/tier_7_gradcap.png' },
+  // Planet Jam's eleven, in the order of their real sizes. r: on the screen, in the jar and in .art/planets.px.js;
+  // icon: the same in the small ring. Making planet n is worth 1, 3, 6, 10... points; Pluto cannot be made.
+  const PLANETS = [
+    { name: 'Pluto', r: 7, icon: 3, color: '#dd9f7c', rim: '#ffe3c2', points: 0, asset: 'planets/pluto' },
+    { name: 'Moon', r: 9, icon: 4, color: '#aaa5bb', rim: '#f4f0e6', points: 1, asset: 'planets/moon' },
+    { name: 'Mercury', r: 11, icon: 4, color: '#6d7ca6', rim: '#c6d2e6', points: 3, asset: 'planets/mercury' },
+    { name: 'Mars', r: 14, icon: 5, color: '#e2583a', rim: '#ff9f6b', points: 6, asset: 'planets/mars' },
+    { name: 'Venus', r: 17, icon: 6, color: '#ffc04a', rim: '#ffe28f', points: 10, asset: 'planets/venus' },
+    { name: 'Earth', r: 20, icon: 7, color: '#3295ee', rim: '#8ddb63', points: 15, asset: 'planets/earth' },
+    { name: 'Neptune', r: 24, icon: 8, color: '#4f62f0', rim: '#9fb2ff', points: 21, asset: 'planets/neptune' },
+    { name: 'Uranus', r: 28, icon: 9, color: '#4fb3bb', rim: '#b6f5ea', points: 28, asset: 'planets/uranus' },
+    { name: 'Saturn', r: 34, icon: 12, color: '#f0b96c', rim: '#ffe9b8', points: 36, asset: 'planets/saturn' },
+    { name: 'Jupiter', r: 41, icon: 12, color: '#c97f50', rim: '#ffd9ad', points: 45, asset: 'planets/jupiter' },
+    { name: 'Sun', r: 49, icon: 13, color: '#ff9a1f', rim: '#ffdc5c', points: 55, asset: 'planets/sun' },
   ];
 
   const GAME_CONFIGS = {
-    coffee_drop: {
+    planet_jam: {
       difficulties: {
-        easy: { label: 'Easy', summary: 'Lower bounce, slower gravity, and extra overflow grace.' },
-        normal: { label: 'Normal', summary: 'Balanced physics and classic tank height.' },
-        hard: { label: 'Hard', summary: 'Snappier drops, higher bounce, and tighter overflow grace.' },
+        easy: { label: 'Easy', summary: 'Mostly little ones, and a full jar forgives you for longer.' },
+        normal: { label: 'Normal', summary: 'A bit of everything, one after the other.' },
+        hard: { label: 'Hard', summary: 'Big ones early, bouncier, and a full jar spills sooner.' },
       },
       options: [
         {
           key: 'aimGuide',
-          label: 'Drop Aim Guide',
+          label: 'Aim Line',
+          about: 'A dotted line down to where it will land.',
           default: 'on',
           choices: [
-            { value: 'on', label: 'Visible Guide' },
-            { value: 'off', label: 'Clean View' },
+            { value: 'on', label: 'Shown' },
+            { value: 'off', label: 'Hidden' },
           ],
         },
         {
           key: 'physicsFeel',
-          label: 'Physics Feel',
+          label: 'Bounce',
+          about: 'How much the planets jump about when they land.',
           default: 'smooth',
           choices: [
-            { value: 'smooth', label: 'Smooth Settle' },
-            { value: 'bouncy', label: 'Bouncy Tank' },
+            { value: 'smooth', label: 'Calm' },
+            { value: 'bouncy', label: 'Bouncy' },
           ],
         },
       ],
     },
-    cup_shuffle: {
+    overdue: {
       difficulties: {
-        easy: { label: 'Easy', summary: 'Starts with 3 cups, grows to 5 with relaxed swaps.' },
-        normal: { label: 'Normal', summary: 'Scales from 3 to 6 cups at a steady pace.' },
-        hard: { label: 'Hard', summary: 'Starts with 4 cups, reaches 6, crisp swap rhythm.' },
+        easy: { label: 'Easy', summary: 'Slow books, and nearly lined up counts as clean.' },
+        normal: { label: 'Normal', summary: 'A bit faster with every book.' },
+        hard: { label: 'Hard', summary: 'Quick books, and clean means clean.' },
       },
       options: [
         {
-          key: 'cupStyle',
-          label: 'Cup Finish',
-          default: 'terracotta',
+          key: 'edgeLines',
+          label: 'Edge Lines',
+          about: 'Dotted lines up from both edges of the pile.',
+          default: 'on',
           choices: [
-            { value: 'terracotta', label: 'Terracotta' },
-            { value: 'ceramic', label: 'Ivory Ceramic' },
-            { value: 'brass', label: 'Brushed Brass' },
-          ],
-        },
-        {
-          key: 'swapMotion',
-          label: 'Swap Motion',
-          default: 'arc',
-          choices: [
-            { value: 'arc', label: 'Wide Arcs' },
-            { value: 'slide', label: 'Tight Slides' },
+            { value: 'on', label: 'Shown' },
+            { value: 'off', label: 'Hidden' },
           ],
         },
       ],
     },
     signal_untangle: {
       difficulties: {
-        easy: { label: 'Easy', summary: '50s clock, grids grow slowly from 3x3 to 5x5.' },
-        normal: { label: 'Normal', summary: '35s clock, 3x3 up to 6x6 with ever longer paths.' },
-        hard: { label: 'Hard', summary: '30s clock, starts on 4x4 and reaches 6x6 fast.' },
+        easy: { label: 'Easy', summary: '50 seconds, and walls that grow slowly.' },
+        normal: { label: 'Normal', summary: '35 seconds, bigger walls, and later a storm.' },
+        hard: { label: 'Hard', summary: '30 seconds, big walls, and a storm early on.' },
       },
       options: [
         {
           key: 'powerGlow',
-          label: 'Live Trace Glow',
+          label: 'Live Wires',
+          about: 'Shows how far the current gets. Hidden scores double.',
           default: 'on',
           choices: [
-            { value: 'on', label: 'Lit Traces' },
-            { value: 'off', label: 'Blind Solve' },
+            { value: 'on', label: 'Lit' },
+            { value: 'off', label: 'Hidden, x2' },
           ],
         },
         {
           key: 'phosphorTheme',
-          label: 'CRT Phosphor',
+          label: 'Current',
+          about: 'The colour of the current in the wires.',
           default: 'amber',
           choices: [
             { value: 'amber', label: 'Warm Amber' },
@@ -197,14 +147,15 @@
     },
     late_lecture: {
       difficulties: {
-        easy: { label: 'Easy', summary: 'Slower ramp and a lower top speed.' },
-        normal: { label: 'Normal', summary: 'Classic endless-runner pace: steady ramp from a jog to a sprint.' },
-        hard: { label: 'Hard', summary: 'Quicker start and a faster ramp to the same top speed.' },
+        easy: { label: 'Easy', summary: 'Starts at a jog, stays under a sprint.' },
+        normal: { label: 'Normal', summary: 'The classic pace: a jog that turns into a sprint.' },
+        hard: { label: 'Hard', summary: 'Off at a run, and at full speed much sooner.' },
       },
       options: [
         {
           key: 'backdrop',
-          label: 'Campus Sky',
+          label: 'Sky',
+          about: 'The time of day you set off. It changes as you run.',
           default: 'sunset',
           choices: [
             { value: 'sunset', label: 'Amber Dusk' },
@@ -214,43 +165,57 @@
         },
         {
           key: 'shields',
-          label: 'Espresso Shields',
+          label: 'Thermos',
+          about: 'Coffee for the road. It saves you from one crash.',
           default: 'off',
           choices: [
-            { value: 'off', label: 'Classic Run' },
-            { value: 'on', label: 'One Spare Hit' },
+            { value: 'off', label: 'None' },
+            { value: 'on', label: 'One' },
           ],
         },
       ],
     },
     lofi_tapper: {
       difficulties: {
-        easy: { label: 'Easy', summary: 'Forgiving hit timing, gentle scroll, and relaxed Hold Notes.' },
-        normal: { label: 'Normal', summary: 'Balanced groove with generous hit timing and flowing Holds.' },
-        hard: { label: 'Hard', summary: '4 lanes with tighter timing and brisk Holds.' },
-        hardcore: { label: 'Hardcore', summary: '4 lanes, tightest timing, 1 life. Endless, and it speeds up sooner and further.' },
+        easy: { label: 'Easy', summary: 'Slow notes and easy timing.' },
+        normal: { label: 'Normal', summary: 'Three lanes and a steady groove.' },
+        hard: { label: 'Hard', summary: 'Four lanes and tighter timing.' },
+        hardcore: { label: 'Hardcore', summary: 'Four lanes, one life, no end. It keeps speeding up.' },
       },
       options: [
         {
+          key: 'song',
+          label: 'Song',
+          about: 'The records you catch are its tune.',
+          default: 'rain',
+          choices: [
+            { value: 'rain', label: 'Rain on Antennas' },
+            { value: 'bus', label: 'Last Bus Home' },
+          ],
+        },
+        {
           key: 'playMode',
           lockedOn: { hardcore: 'Hardcore is always endless with one life.' },
-          label: 'Track Mode',
+          label: 'Length',
+          about: 'A short single, or play until you miss three.',
           default: 'timed',
           choices: [
-            { value: 'timed', label: 'Timed (45s)' },
-            { value: 'strikes', label: '3-Strike Endless' },
+            { value: 'timed', label: 'Single' },
+            { value: 'strikes', label: 'Endless, 3 Lives' },
           ],
         },
         {
           key: 'laneKeys',
-          label: 'Lane Keys',
+          label: 'Keys',
+          about: 'The keys for the four lanes. The arrow keys always work too.',
           onlyOn: ['hard', 'hardcore'],
           default: 'asdf',
           choices: Object.entries(LOFI_KEY_LAYOUTS).map(([value, keys]) => ({ value, label: keys.join(' ') })),
         },
         {
           key: 'noteSpeed',
-          label: 'Note Scroll',
+          label: 'Note Speed',
+          about: 'How fast notes come down. The music stays the same.',
           default: 'standard',
           choices: [
             { value: 'relaxed', label: 'Relaxed' },
@@ -258,143 +223,89 @@
             { value: 'brisk', label: 'Brisk' },
           ],
         },
-        {
-          key: 'synthTone',
-          label: 'Synth Chime',
-          default: 'chime',
-          choices: [
-            { value: 'chime', label: 'Soft Chime' },
-            { value: 'rhodes', label: 'Warm Rhodes' },
-            { value: 'muted', label: 'Visual Only' },
-          ],
-        },
       ],
     },
   };
 
+  // Kip calls when the break ends while a game is on. Small print: about 110 characters fit.
   const BREAK_OVER_QUIPS = {
-    coffee_drop: [
-      'Break bell rang! Finish pouring this tank and hop back to focus when ready.',
-      'Espresso timer says break is up! Save your high score whenever you finish this round.',
-      'Kip checked the kettle clock: break ended! Next study sprint awaits after this pour.',
-      'Amber clock chimes! Wrap up your merges and take that cozy coffee boost back to notes.',
-      'Break over, barista! One last Golden Grad Cap push or pause to jump right back to study.',
+    planet_jam: [
+      'Break is over. The planets will keep. They have been around for ages.',
+      'That was the bell. Even the Moon heard it, and there is no air up there.',
+      'Break is over! I will put the lid on. Nothing gets out. Probably.',
+      'One more planet, or shall we go and be brilliant on Earth?',
+      'Mission control says study time. I am mission control. Sorry.',
     ],
-    cup_shuffle: [
-      'Break timer finished! Track the Golden Bean one more round or head back to focus.',
-      'Desk clock dinged! Ready for the next study block once your cup streak wraps.',
-      'Pomodoro break is up! Cash in this streak and bring those sharp eyes back to class.',
-      'Break bell chimed! Wrap up this shuffle guess whenever you are ready to study again.',
-      'Time to trade mugs for flashcards! Finish this round safely before jumping back in.',
+    overdue: [
+      'Break is over. Shh, we are in a library. Break is over, quietly.',
+      'That was the bell. The books are late already, five minutes will not hurt.',
+      'Time! We could open one of these books now. Wild idea, I know.',
+      'The break is due back today. Unlike us, it is on time.',
+      'Study time. Pick a book from the pile. Not one from the bottom.',
     ],
     signal_untangle: [
-      'Signal calibrated! Break time is over whenever you wrap up this circuit board.',
-      'Break clock rang! Finish routing power to my screen and let us tackle next cycle.',
-      'Amber trace complete enough! Head back to your desk queue once you save this circuit.',
-      'Pomodoro break ended! Wrap this tile puzzle up and carry the focus spark onward.',
-      'Pin 4 hums steady, and the break bell just rang! Finish this trace then back to study.',
+      'Break is over. Finish my wires first though. Please. I am half static.',
+      'That was the bell. I heard it on two channels at once.',
+      'Time to study! Plug me in properly and I will come with you.',
+      'The break ran out before my cables did. One more board, then books?',
+      'Clear signal from the timer: back to work. Annoyingly clear, really.',
     ],
     late_lecture: [
-      'Class bell rang! Finish this campus dash and head straight back into focus.',
-      'Pomodoro break is up! Wrap up your sprint score before the next study block starts.',
-      'Lecturer just opened the slides! Finish dodging those warning signs and return to focus.',
-      'Break timer finished! Tuck away this runner streak and jump back into today\'s queue.',
-      'End of break! Land safely from this run and let us crush the next study sprint.',
+      'Ironic. We are now late for studying as well.',
+      'Break is over! Good news: you are already warmed up.',
+      'That was the bell. Run towards it this time?',
+      'Time! Finish the sprint and we will sit down for the next one.',
+      'The lecture found us. It is called your next focus session.',
     ],
     lofi_tapper: [
-      'Side A break ended! Finish holding this chord and queue up the next focus sprint.',
-      'Break bell hit right on the downbeat! Wrap this track when you are ready to focus.',
-      'Tape deck clicked! Break time is over, finish this groove and hop back to study.',
-      'Pomodoro break wrapped! Ride out the combo and head back to desk focus cleanly.',
-      'Lo-fi outro playing: break finished! Bring this calm rhythm into your next sprint.',
+      'Side A is done and so is the break. Lovely set, though.',
+      'Break is over. The city says encore, the timer says no.',
+      'That was the bell, and it was slightly off beat. Back to study?',
+      'Last song! Then we take the headphones off. Or leave them on. I do.',
+      'Time is up. I will keep the rooftop warm for the next break.',
     ],
   };
 
+  // What Kip says in and after a game. His bubble holds about 60 characters.
   const GAME_QUIPS = {
-    coffee_drop: {
-      start: [
-        'Tank glass polished! Merge matching brews up to the Golden Grad Cap.',
-        'Drop items gently. Overflowing the red line ends the shift!',
-      ],
-      milestone: [
-        'Sweet merge! That espresso aroma just boosted my phosphor.',
-        'Combo brew! Keep stacking toward the Golden Grad Cap.',
-      ],
-      finish: [
-        'Nice pour! Score {score} logged on the CRT scoreboard.',
-        'Tank full! {score} points brewed cleanly during break.',
-      ],
+    planet_jam: {
+      start: ['Two the same make one bigger. That is the whole science.', 'Pluto counts in here. I checked with Pluto.', 'Big ones low, small ones high. I read that on a jar.'],
+      milestone: ['Ooh, that one has its own weather!', 'My antennas are picking up a new planet.', 'Careful, that one is somebody\'s home.'],
+      finish: ['{score} points! That is a lot of space in one jar.', 'The jar is full. So is my heart.', 'Best before: five billion years.'],
     },
-    cup_shuffle: {
-      start: [
-        'Watch closely! I hid the Golden Bean under a terracotta cup.',
-        'Eyes on the bean! Extra cups join the desk as rounds climb.',
-      ],
-      milestone: [
-        'Sharp eyes! Round {score} cleared cleanly.',
-        'Spot on! You tracked the Golden Bean across every swap.',
-      ],
-      finish: [
-        'Sleight of handle got you! Final shuffle score: {score}.',
-        'Good eyes! You scored {score} tracking the Golden Bean.',
-      ],
+    overdue: {
+      start: ['Returns are upstairs. How far up can it be?', 'Line up the edges and the whole book stays.', 'I only borrowed these for the weekend. In 1998.'],
+      milestone: ['Do not look down. I looked down.', 'The librarian is waving. Or pointing.', 'The air up here smells of old paper.'],
+      finish: ['{score} points. The fine is slightly more.', 'I have read every one of these. The covers.', 'We will renew them. All of them.'],
     },
     signal_untangle: {
-      start: [
-        'Static on Pin 4! Start with a warm-up 3x3 trace to wake my screen.',
-        'Rotate the amber traces so current reaches my CRT face.',
-      ],
-      milestone: [
-        'Signal restored! +10s bonus time and a bigger circuit board!',
-        'Clean trace! My phosphor beam snapped right back into focus.',
-      ],
-      finish: [
-        'Timer up! You routed {score} points of clean amber signal.',
-        'Circuit shift done! Score {score} saved to Arcade memory.',
-      ],
+      start: ['I can hear colours. Please hurry.', 'Someone tidied my cables. It was me. Sorry.', 'Left to right. The current is not picky.'],
+      milestone: ['I can see! Oh, it is you. Hello!', 'Picture is back! Next one is bigger.', 'That tickled.'],
+      finish: ['{score} points of crystal clear me.', 'Out of time. I rather like the static.', 'You are hired. Permanently.'],
     },
     late_lecture: {
-      start: [
-        'Warm-up trot! Space or Click to jump, hold it longer to jump higher.',
-        'Lacing up my boots! Down ducks under the paper planes.',
-      ],
-      milestone: [
-        'Another hundred! The pace keeps creeping up.',
-        'Clean running! Keep the campus sprint alive!',
-      ],
-      finish: [
-        'Tripped on campus! You sprinted for {score} points.',
-        'Made it {score} points across the CRT campus skyline!',
-      ],
+      start: ['It started at nine. It is nearly nine!', 'Who keeps leaving books on the path?', 'Run first, breathe later.'],
+      milestone: ['They moved it again?!', 'My little legs!', 'Was that goose staring at me?', 'Fine. Other building. Fine.'],
+      finish: ['{score}! We will say the bus was late.', 'I meant to do that.', 'Did anyone see? Everyone saw.'],
     },
     lofi_tapper: {
-      start: [
-        'Easy warm-up groove! Tap A, S, D on single orbs and hold on long bars.',
-        'Catch the falling amber beats inside the hit bar.',
-      ],
-      milestone: [
-        'Locked into the groove! Hold notes light up the phosphor beam.',
-        'Smooth timing! My scanlines are bobbing to the beat.',
-      ],
-      finish: [
-        'Side A finished! You hit {score} rhythm points.',
-        'Chill tape wrapped cleanly with {score} points!',
-      ],
+      start: ['Headphones on. World off.', 'Just feel it. Also press the keys.', 'This one is called Rain On Antennas.'],
+      milestone: ['The whole city is nodding!', 'Oh, we are cooking.', 'My tassel is on beat. Nobody look.'],
+      finish: ['{score} points of pure rooftop.', 'Play it again? I was not done nodding.', 'The neighbours want a copy.'],
     },
-    newBest: [
-      'NEW PERSONAL BEST! {score} points and +{xp} Kip XP awarded!',
-      'Arcade record shattered ({score})! Kip gained +{xp} XP!',
-    ],
-    generalDone: [
-      'Break game complete! +{xp} Kip XP added to your desk buddy.',
-      'Nice break sprint! Kip earned +{xp} XP.',
-    ],
-    freeBest: [
-      'PRACTICE BEST! {score} points logged locally (0 XP in free play).',
-    ],
-    freeDone: [
-      'Practice run complete! Score {score} logged locally (0 XP in free play).',
-    ],
+    newBest: ['A new best! That one goes on the fridge.', '{score}! Nobody has ever done that. I checked.', 'New record! Quick, look casual.'],
+    freeBest: ['A new best! {score}. No XP for practice, only glory.', '{score}! Purely for fun, which is the best kind.'],
+  };
+
+  // The line under the cabinets until one is picked.
+  const HALL_LINES = ['Pick a cabinet. They are all plugged in. I checked twice.', 'No coins needed. The coin slots are just their eyes.', 'Mind the carpet. It is older than both of us.'];
+  // What Kip says when he is clicked on a title screen.
+  const TITLE_LINES = {
+    planet_jam: ['I parked it myself. Do not ask about the dent.', 'The Sun has had those glasses on since breakfast.', 'They all wanted the window seat.'],
+    overdue: ['It is a very tidy pile. Nobody breathe.', 'How to Focus is in here somewhere. I got distracted.', 'She said by Friday. She did not say which.'],
+    signal_untangle: ['Hello? You are a bit fuzzy.', 'These are all my cousins.', 'It is cosy in here, actually.'],
+    late_lecture: ['We could still make it. In theory.', 'I set three alarms. I slept through four.', 'Is that clock fast? Say it is fast.'],
+    lofi_tapper: ['Best seat in the city.', 'Shh. This is the good part.', 'I can see my antenna from here.'],
   };
 
   function noDashes(str) {
@@ -410,7 +321,7 @@
   function getArcadeTextAudit() {
     const texts = [];
     for (const g of GAMES) {
-      texts.push(g.title, g.shortTitle, g.badge, g.tagline, g.controls);
+      texts.push(g.title, g.tagline, g.controls);
       const cfg = GAME_CONFIGS[g.id];
       if (cfg) {
         for (const d of Object.keys(cfg.difficulties || {})) {
@@ -419,15 +330,15 @@
           }
         }
         for (const opt of cfg.options || []) {
-          texts.push(opt.label);
+          texts.push(opt.label, ...(opt.about ? [opt.about] : []));
           for (const ch of opt.choices || []) {
             texts.push(ch.label);
           }
         }
       }
     }
-    for (const t of COFFEE_TIERS) {
-      texts.push(t.name, t.short);
+    for (const t of PLANETS) {
+      texts.push(t.name);
     }
     for (const k of Object.keys(GAME_QUIPS)) {
       const val = GAME_QUIPS[k];
@@ -442,6 +353,7 @@
     for (const k of Object.keys(BREAK_OVER_QUIPS)) {
       if (Array.isArray(BREAK_OVER_QUIPS[k])) texts.push(...BREAK_OVER_QUIPS[k]);
     }
+    texts.push(...HALL_LINES, ...Object.values(TITLE_LINES).flat());
     const emDashCount = texts.filter((s) => /[\u2014\u2013]/.test(String(s || ''))).length;
     return { totalTexts: texts.length, emDashCount };
   }
@@ -465,22 +377,18 @@
   }
 
   const api = {
-    ARCADE_STORAGE_KEY,
     GAME_UNLOCK_LEVELS,
     COUNTDOWN_GAMES,
-    GAMES_WITH_ONSCREEN_KIP,
-    LATE_LECTURE_BOUNDS,
-    ARCADE_PHOSPHOR_MAP,
-    ARCADE_SHELL_MAP,
-    readActiveKipCustom,
     GAMES,
     DIFFICULTIES,
     LOFI_KEY_LAYOUTS,
     getLofiKeys,
-    COFFEE_TIERS,
+    PLANETS,
     GAME_CONFIGS,
     BREAK_OVER_QUIPS,
     GAME_QUIPS,
+    HALL_LINES,
+    TITLE_LINES,
     noDashes,
     formatQuip,
     getArcadeTextAudit,

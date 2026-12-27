@@ -2,7 +2,7 @@
 
 These rules are binding for every AI session in this repository. Read `handover.md` for how the addon is built.
 
-This repo is **AL-Sayed1/polykit-kip-arcade**: the official PolyKit addon with five CRT mini-games for Pomodoro breaks. It runs inside [PolyKit](https://github.com/AL-Sayed1/polykit) and talks to it **only through PolyKit's public addon API**. PolyKit itself is in a separate repo (`../polykit` when cloned next to this one).
+This repo is **AL-Sayed1/polykit-kip-arcade**: the official PolyKit addon with five pixel-art arcade games for Pomodoro breaks. It runs inside [PolyKit](https://github.com/AL-Sayed1/polykit) and talks to it **only through PolyKit's public addon API**. PolyKit itself is in a separate repo (`../polykit` when cloned next to this one).
 
 ## 1. Git and releases
 
@@ -31,7 +31,9 @@ This repo is **AL-Sayed1/polykit-kip-arcade**: the official PolyKit addon with f
 - Scripts are classic `<script>` files loaded in the order `addon.json` lists them. Each `arcade/` module registers itself on `window.KipArcadeParts` and also exports itself in Node for the tests. Keep both.
 - Every CSS class and id starts with `kip-arcade-`. Use PolyKit's `--*` tokens for colours that should follow the theme. The arcade's own CRT palette may use fixed colours, as it does today.
 - Full-screen styles hang off `.pk-stage.is-full-screen` (PolyKit's stage), never off `body` or PolyKit's own elements.
-- Interpolated text in markup is escaped. Labels from callers go through `escapeLabel` in `arcade/core.js`.
+- The arcade is painted on one canvas (`arcade/screen.js`) at a whole number of screen pixels per pixel. Its buttons are real, invisible `<button>` elements laid over the painted ones, so keyboards and screen readers work. Text goes into the page with `textContent`, never as markup.
+- Pictures and recordings are made from sources in this repo: change `.art/*.px.js` or `.music/*.py` and build again (`handover.md`), never the files in `assets/` or `music/`. Kip in `arcade/kip/` is a copy of PolyKit's: refresh it with `node .art/build.js kip`, never edit it here.
+- Each game stays about studying, Kip or the app.
 - Text the player sees has **no em or en dashes** (`test/polish.test.js` checks it), and Kip's lines are short and in character.
 - Addon data lives in `api.storage` (removed with the addon). Never write PolyKit's files or settings.
 

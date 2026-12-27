@@ -1,6 +1,7 @@
 // Kip's Break Arcade addon: opens the arcade over the whole window (api.stage), offers a game in each break a finished
-// focus session earns (api.pomodoro, and a Game button in the top bar with api.topbar), gives Kip XP for break games and adds the arcade's rewards and cabinet frame to
-// Kip (api.kip), and adds a hidden free-play menu to Spotlight. The games themselves live in arcade/ (window.KipArcade).
+// focus session earns (api.pomodoro, and a Game button in the top bar with api.topbar), gives Kip XP for break games,
+// adds the arcade's rewards and cabinet frame to Kip (api.kip) and a hidden free-play menu to Spotlight. The games
+// themselves live in arcade/ (window.KipArcade).
 PolyKitAddons.register('kip-arcade', async (api) => {
   'use strict';
   const Arcade = window.KipArcade;
@@ -43,9 +44,8 @@ PolyKitAddons.register('kip-arcade', async (api) => {
     const id = api.storage.get('flair', 'classic');
     return flairUnlocked(id) ? id : 'classic';
   };
-  // Kip in the games looks as he does in PolyKit, in the cabinet frame picked in his Customize sheet.
+  // Kip in the games looks as he does in PolyKit, in the cabinet frame picked in his wardrobe.
   const kipLook = () => ({ ...api.kip.appearance(), arcadeFlair: flair() });
-  parts.kipLook = kipLook;
 
   // ---------------------------------------------------------------- the arcade on a stage
   let stage = null;
@@ -75,13 +75,7 @@ PolyKitAddons.register('kip-arcade', async (api) => {
         stage = null;
         closeArcade();
       },
-      onFullScreenChange: (on) => {
-        const host = stage?.element.querySelector('#kip-arcade-cabinet-host');
-        for (const id of ['btn-arcade-menu-fullscreen', 'btn-arcade-pause-fullscreen']) {
-          const btn = host?.querySelector(`#${id}`);
-          if (btn) btn.textContent = on ? 'Exit Full Screen' : 'Full Screen';
-        }
-      },
+      onFullScreenChange: () => controller?.syncFullscreen(),
     });
     const host = stage.element.querySelector('#kip-arcade-cabinet-host');
     controller = Arcade.createArcadeController({
@@ -93,20 +87,11 @@ PolyKitAddons.register('kip-arcade', async (api) => {
         api.storage.set('fullScreen', next);
         return next;
       },
-      getCompanionContext: () => ({
-        level: level(),
-        custom: kipLook(),
-        sceneSvg: () => api.kip.sceneSvg({ mood: 'pomodoro_done', vibe: 'lofi', weather: 'stars' }),
-      }),
+      getCompanionContext: () => ({ level: level(), custom: kipLook() }),
+      loadMusic: (name) => api.invoke('music:track', name),
       onAwardXp: (xp, info) => {
-        if (info?.quip) api.kip.say(info.quip, { seconds: 7 });
         if (info) api.storage.set('lastGame', { gameId: info.gameId, score: info.score, isNewBest: Boolean(info.isNewBest), at: Date.now() });
-        if (xp > 0) {
-          api.kip.awardXp(xp);
-          api.toast(`+${xp} Kip XP${info?.isNewBest ? ' (New High Score!)' : ''}`);
-        } else if (info?.isFreePlay && info?.isNewBest) {
-          api.toast(`Practice New Best! (0 XP in ${info.freePlayNote || 'free play'})`);
-        }
+        if (xp > 0) api.kip.awardXp(xp);
       },
       onClose: () => closeArcade(),
     });
@@ -125,8 +110,7 @@ PolyKitAddons.register('kip-arcade', async (api) => {
     if (now.focusCompleted && !before.focusCompleted) api.storage.set('breakGame', pickBreakGame());
     if (before.phase !== 'focus' && now.phase === 'focus') {
       api.storage.remove('breakGame');
-      // The break is over: a break game in progress says so (and Kip shows up to say it).
-      if (stage?.isOpen() && controller?.getCurrentState?.().currentMode === 'pomodoro') controller.notifyBreakOver();
+      if (stage?.isOpen()) controller?.notifyBreakOver(); // the Kip in the game says so
     }
   });
 
@@ -167,8 +151,8 @@ PolyKitAddons.register('kip-arcade', async (api) => {
 
   // ---------------------------------------------------------------- Kip
   api.kip.addUnlocks([
-    { id: 'lofi-tapper', level: 4, name: 'Lo-Fi Beat Tapper', description: 'New break mini-game: tap along to the lo-fi tape.' },
-    { id: 'signal-untangle', level: 7, name: "Untangle Kip's Signal", description: 'New break mini-game: rewire the circuit before the clock runs out.' },
+    { id: 'lofi-tapper', level: 4, name: 'Lo-Fi Beat Tapper', description: 'New break game: catch records on the beat and play the song.' },
+    { id: 'signal-untangle', level: 7, name: "Untangle Kip's Signal", description: 'New break game: turn old televisions until the picture reaches Kip.' },
     { id: 'phosphor-mint', level: 10, name: 'Arcade Mint Phosphor Flair', description: 'Cosmetic mint CRT frame & glow in Break Arcade.' },
     { id: 'sunset-gold', level: 15, name: 'Arcade Sunset Gold Flair', description: 'Cosmetic golden warm-studio bezel in Break Arcade.' },
     { id: 'starlight', level: 18, name: 'Arcade Starlight Flair', description: 'Cosmetic starlight cabinet shimmer in Break Arcade.' },
@@ -187,7 +171,7 @@ PolyKitAddons.register('kip-arcade', async (api) => {
 
   api.kip.addLines('pomodoroBreak', [
     'Break time! Want a quick game? Game is right next to the Pomodoro button.',
-    'Five minutes is exactly one round of Coffee Drop. Just saying.',
+    'Five minutes is exactly one jar of Planet Jam. Just saying.',
   ]);
   const titleOf = (gameId) => (Arcade.GAMES || []).find((g) => g.id === gameId)?.title || 'the arcade';
   api.kip.addSignal({
@@ -217,12 +201,12 @@ PolyKitAddons.register('kip-arcade', async (api) => {
       label: `Secret Cheat Unlocked (${word})`,
       sub: 'Free Play in cheat mode (0 XP)',
       searchText: q,
-      action: () => openMenu({ header: `SECRET CHEAT UNLOCKED (${word})`, mode: 'ARCADE CHEAT MODE', note: `${word} mode` }),
+      action: () => openMenu({ header: `SECRET CHEAT UNLOCKED: ${word}`, mode: 'ARCADE CHEAT MODE', note: `${word} mode` }),
     }];
   });
 
   // ---------------------------------------------------------------- Help
-  if (window.KipArcadeShowcase) api.help.registerShowcase('coffee-drop', window.KipArcadeShowcase.coffeeDrop);
+  if (window.KipArcadeShowcase) api.help.registerShowcase('titles', (host, ctx) => window.KipArcadeShowcase.titles(host, { ...ctx, look: kipLook }));
   if (window.KipArcadeHelp) {
     api.help.addPages(window.KipArcadeHelp.pages);
     api.help.addSections('pomodoro', window.KipArcadeHelp.pomodoroSections);

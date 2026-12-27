@@ -1,19 +1,24 @@
-// Kip Break Arcade: Lo-Fi Beat Tapper (rhythm).
-// Classic <script>, loaded in order by addon.json; each part also exports itself in Node for the tests.
+// Kip Break Arcade: Lo-Fi Beat Tapper. Records drop onto Kip's turntables in time with a song, and catching them plays
+// its tune: the melody is a recording of its own that goes quiet on a miss. The chart is made from the song's notes
+// (arcade/songs.js); create() draws and plays it.
 (function (root) {
   'use strict';
   const inNode = typeof module !== 'undefined' && Boolean(module.exports);
   const parts = (root.KipArcadeParts = root.KipArcadeParts || {});
-  const { GAME_CONFIGS, GAME_QUIPS, normalizeDifficulty, getLofiKeys } = parts.catalog;
+  const { GAME_QUIPS, normalizeDifficulty, getLofiKeys } = parts.catalog;
   const { registerGame } = parts.registry;
-  const { drawMiniKipCanvas } = parts.kipSprites;
-  const { drawArt } = parts.art;
-  const { createLofiSong, createLofiMusic } = parts.lofiMusic;
+  const { LOFI_SONGS, songNotes } = parts.songs;
+  const { still, pickOne, clamp } = parts.kipPixel;
+  const { pic } = parts.images;
+  const { draw } = parts.text;
+  const { tint, ring } = parts.fx;
 
-  // TUNING (rhythm windows, in ms either side of the beat). Every note sits on the half-beat grid of
-  // the 92 BPM backing pulse, so what you hear is what you tap.
+  // Hit windows are real milliseconds either side of the beat, whatever the song's speed.
   const LOFI_TUNING = Object.freeze({
-    BEAT_MS: 650,
+    LEAD_IN_MS: 1700, // from the first frame to the first bar
+    SWING: 0.56, // the share of an eighth the first of two sixteenths takes, as in the recordings
+    SINGLE_BARS: 16, // how much of the song a short game plays
+    COMBO_STEP: 8, // records in a row for each step of the multiplier, up to 4
     windows: Object.freeze({
       easy: Object.freeze({ perfect: 90, good: 180 }),
       normal: Object.freeze({ perfect: 70, good: 160 }),
@@ -21,15 +26,17 @@
       hardcore: Object.freeze({ perfect: 45, good: 135 }),
     }),
     approachMs: Object.freeze({ easy: 1650, normal: 1480, hard: 1350, hardcore: 1300 }),
-    // Endless runs (3-Strike and Hardcore) speed up after a warm-up: the song, scroll and notes together,
-    // evenly over `rampMs`, then hold at the cap. Hit windows stay the same in real milliseconds.
+    // The fewest sixteenths between two records. A song's off-beat notes only come where 1 is allowed.
+    gap: Object.freeze([4, 2, 1]),
+    level: Object.freeze({ easy: 0, normal: 1, hard: 2, hardcore: 2 }),
+    // Endless games speed up after a warm-up, the song and the records together, evenly over `rampMs`.
     ramp: Object.freeze({
       easy: Object.freeze({ graceMs: 45000, rampMs: 200000, max: 1.25 }),
       normal: Object.freeze({ graceMs: 40000, rampMs: 200000, max: 1.35 }),
       hard: Object.freeze({ graceMs: 35000, rampMs: 200000, max: 1.4 }),
       hardcore: Object.freeze({ graceMs: 25000, rampMs: 180000, max: 1.55 }),
     }),
-    tierBars: Object.freeze([24, 56]), // endless charts also get busier from these bars on
+    tierBars: 32, // an endless game asks for more of the tune from this bar on
   });
 
   /** Where the song is after `elapsedMs` of play, and how fast it is running. No profile = steady. */
@@ -43,567 +50,425 @@
     return { songMs, rate };
   }
 
-  // A song is a run of one-bar rhythm cells, eight half-beats each: x = tap, o = hold start,
-  // = = hold continues, . = rest. Every cell ends on a rest, so bars never collide where they join.
-  const LOFI_CELLS = Object.freeze({
-    easy1: { tap: ['x...x...', 'x...x.x.', 'x.x...x.', 'x.....x.', '..x.x...', 'x.x.x...'], hold: ['o==...x.', 'x...o=..', 'o=..x...'] },
-    easy2: { tap: ['x.x.x.x.', 'x.x...x.', 'x...x.x.', '..x.x.x.', 'x.x.x...'], hold: ['o=..x.x.', 'x.x.o=..', 'o==...x.', 'x...o=..'] },
-    easy3: { tap: ['x.x.x.x.', 'x.x.x...', 'x.x...x.', '..x.x.x.'], hold: ['o=..x.x.', 'x.x.o=..', 'o=..x.x.'] },
-    mid1: { tap: ['x...x...', 'x...x.x.', 'x.x...x.', '..x.x.x.', 'x..x..x.', 'x.x.x...'], hold: ['o===..x.', 'x...o==.', 'o=..x.x.'] },
-    mid2: { tap: ['x.x.x.x.', 'x..x..x.', 'x...xxx.', 'xx..x.x.', 'x.x..xx.', '.x.x.xx.', 'x..xx...'], hold: ['o==.x.x.', 'x.x.o==.', 'o=..xx..', 'x..o===.'] },
-    mid3: { tap: ['x.xxx.x.', 'xx.xx.x.', 'x..x.xx.', 'xxx.x.x.', '.xx.x.x.', 'x.x.xxx.', 'xx..xxx.'], hold: ['o=.xx.x.', 'x.x.o=..', 'o==.xxx.', 'xx.o==..'] },
-    hard4: { tap: ['xxxx.xx.', 'x.xxxxx.', 'xx.xx.x.', 'xxx.xxx.', 'x.xx.xx.', 'xxxxx.x.'], hold: ['o=.xxxx.', 'xxx.o=..', 'o==.xxx.', 'xx.o=.x.'] },
-  });
-
-  // Intensity per bar: warm up, build, breathe, push, breathe, finale. Endless repeats from bar 8.
-  const LOFI_ARC = Object.freeze([1, 1, 1, 2, 2, 2, 3, 2, 1, 3, 3, 2, 3, 3, 1, 3, 3]);
-  const LOFI_POOLS = Object.freeze({
-    easy: Object.freeze(['easy1', 'easy2', 'easy2']),
-    normal: Object.freeze(['mid1', 'mid2', 'mid3']),
-    hard: Object.freeze(['mid2', 'mid3', 'hard4']),
-    hardcore: Object.freeze(['mid2', 'mid3', 'hard4']),
-  });
-  // Rhythm pools an endless run moves to at each tier.
-  const LOFI_TIER_POOLS = Object.freeze({
-    easy: Object.freeze([['easy2', 'easy3', 'easy3'], ['easy3', 'easy3', 'easy3']]),
-    normal: Object.freeze([['mid2', 'mid2', 'mid3'], ['mid2', 'mid3', 'mid3']]),
-    hard: Object.freeze([['mid2', 'mid3', 'hard4'], ['mid3', 'hard4', 'hard4']]),
-    hardcore: Object.freeze([['mid3', 'hard4', 'hard4'], ['mid3', 'hard4', 'hard4']]),
-  });
-  const LOFI_SHAPES = Object.freeze(['up', 'down', 'pingpong', 'anchor', 'free', 'free']);
-
-  function createLofiComposer(rng = Math.random) {
-    return { rng, recent: [], counts: [0, 0, 0, 0], lanes: [], shape: 'free', shapeStep: 0 };
+  /** Leaves out notes until they are `gap` sixteenths apart. The strong beats of a bar stay first. */
+  function thinNotes(notes, gap) {
+    if (gap <= 1) return notes.map((n) => ({ ...n }));
+    const weight = (n) => (n.at % 8 === 0 ? 0 : n.at % 4 === 0 ? 1 : n.at % 2 === 0 ? 2 : 3);
+    const kept = [];
+    for (const n of [...notes].sort((a, b) => weight(a) - weight(b) || a.at - b.at)) if (kept.every((k) => Math.abs(k.at - n.at) >= gap)) kept.push({ ...n });
+    return kept.sort((a, b) => a.at - b.at);
   }
 
-  const pickFrom = (list, rng) => list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
-
-  function pickLofiCell(pool, state) {
-    const fresh = pool.filter((cell) => !state.recent.includes(cell));
-    const cell = pickFrom(fresh.length ? fresh : pool, state.rng);
-    state.recent = [...state.recent, cell].slice(-3);
-    return cell;
-  }
-
-  // Lanes follow a per-bar hand shape, kept playable: quick notes only move to a neighbouring lane,
-  // no lane three times running, and the least-used lanes are favoured.
-  function pickLofiLane(lanes, state, quick) {
-    const [prev, before] = [state.lanes[state.lanes.length - 1], state.lanes[state.lanes.length - 2]];
-    const allowed = (lane) =>
-      !(lane === prev && lane === before) && !(quick && prev !== undefined && Math.abs(lane - prev) > 1);
-    const step = state.shapeStep++;
-    const wave = step % (2 * lanes - 2);
-    const zig = wave < lanes ? wave : 2 * lanes - 2 - wave;
-    const wanted =
-      state.shape === 'up' ? zig
-        : state.shape === 'down' ? lanes - 1 - zig
-          : state.shape === 'pingpong' ? (step % 2 ? 1 : Math.min(lanes - 1, 2))
-            : state.shape === 'anchor' ? (step % 2 ? 0 : 1 + ((step >> 1) % (lanes - 1)))
-              : null;
-    const least = Math.min(...state.counts.slice(0, lanes));
-    const shaped = wanted === null || !state.mirror ? wanted : lanes - 1 - wanted;
-    // A shape is dropped when it would pile onto an already busy lane.
-    if (shaped !== null && allowed(shaped) && state.counts[shaped] - least < 5) return shaped;
-    const options = Array.from({ length: lanes }, (_, lane) => lane).filter(allowed);
-    const weights = options.map((lane) => (lane === prev ? 0.35 : 1) / (1 + state.counts[lane] - least) ** 2);
-    let roll = state.rng() * weights.reduce((sum, w) => sum + w, 0);
-    const at = weights.findIndex((w) => (roll -= w) <= 0);
-    return options[at < 0 ? options.length - 1 : at];
-  }
-
-  /** Appends whole bars from `fromMs` until `untilMs`. Returns the cursor for the next call. */
-  function extendLofiNotes(notes, fromStep, fromMs, untilMs, lanes = 3, diff = 'normal', composer = createLofiComposer()) {
-    const half = LOFI_TUNING.BEAT_MS / 2;
-    const barMs = half * 8;
-    const firstBarMs = LOFI_TUNING.BEAT_MS * 2;
-    let bar = Math.max(0, Math.round((fromMs - firstBarMs) / barMs));
-    let step = fromStep;
-    for (; firstBarMs + bar * barMs < untilMs; bar++) {
-      const barStart = firstBarMs + bar * barMs;
-      const intensity = LOFI_ARC[bar < LOFI_ARC.length ? bar : 8 + ((bar - 8) % (LOFI_ARC.length - 8))];
-      const tier = composer.endless ? LOFI_TUNING.tierBars.filter((from) => bar >= from).length : 0;
-      const pools = tier ? LOFI_TIER_POOLS[diff][tier - 1] : LOFI_POOLS[diff];
-      const pool = LOFI_CELLS[pools[intensity - 1]];
-      const wantsHold = bar >= 5 && (bar - 5) % 3 !== 2;
-      const cell = pickLofiCell(wantsHold ? pool.hold : pool.tap, composer);
-      composer.shape = pickFrom(LOFI_SHAPES, composer.rng);
-      composer.shapeStep = 0;
-      composer.mirror = composer.rng() < 0.5;
-      let lastSlot = -8;
-      for (let slot = 0; slot < 8; slot++) {
-        if (cell[slot] !== 'x' && cell[slot] !== 'o') continue;
-        let held = 0;
-        while (cell[slot + 1 + held] === '=') held += 1;
-        const lane = pickLofiLane(lanes, composer, slot - lastSlot === 1);
-        composer.lanes = [...composer.lanes, lane].slice(-2);
-        composer.counts[lane] += 1;
-        lastSlot = slot;
-        notes.push({ id: step++, lane, hitMs: barStart + slot * half, holdMs: held * half, judged: false, holding: false, heldTicks: 0 });
-      }
+  /** Gives a run of notes their lanes: low notes left, high notes right (or mirrored), and always playable. */
+  function pickLanes(notes, lanes, state) {
+    const pitches = [...new Set(notes.map((n) => n.pitch))].sort((a, b) => a - b);
+    for (const n of notes) {
+      const rank = pitches.indexOf(n.pitch);
+      let lane = pitches.length < 2 ? 1 : Math.round((rank / (pitches.length - 1)) * (lanes - 1));
+      if (state.mirror) lane = lanes - 1 - lane;
+      const [a, b] = state.last;
+      const quick = n.at - state.at <= 1;
+      if ((lane === a && lane === b) || (quick && lane === a)) lane = a === 0 ? 1 : a === lanes - 1 ? lanes - 2 : a + (state.rng() < 0.5 ? 1 : -1);
+      if (quick && a !== undefined && Math.abs(lane - a) > 1) lane = a + Math.sign(lane - a);
+      n.lane = lane;
+      state.last = [lane, a];
+      state.at = n.at;
     }
-    return { nextStep: step, nextMs: firstBarMs + bar * barMs, state: composer };
+    return notes;
   }
 
-  function generateLofiChart(difficulty = 'normal', options = {}) {
+  /**
+   * The records of one game. `notes` grows as `fill(songMs)` is called, so an endless game never runs out.
+   * options: { song, playMode: 'timed' or 'strikes', noteSpeed, rng }
+   */
+  function createChart(difficulty = 'normal', { song: songId = 'rain', playMode = 'timed', noteSpeed = 'standard', rng = Math.random } = {}) {
     const diff = normalizeDifficulty(difficulty, 'lofi_tapper');
-    const isHardcore = diff === 'hardcore' || options?.playMode === 'hardcore';
-    const playMode = isHardcore ? 'hardcore' : options?.playMode || 'timed';
-    const isStrikes = playMode === 'strikes';
-    const endless = isHardcore || isStrikes;
-    const maxLives = isHardcore ? 1 : isStrikes ? 3 : 0;
-    const speedChoice = options?.noteSpeed || 'standard';
-    const effDiff = isHardcore ? 'hardcore' : diff;
-    const lanes = isHardcore || diff === 'hard' ? 4 : 3;
+    const song = LOFI_SONGS[songId] || LOFI_SONGS.rain;
+    const hardcore = diff === 'hardcore';
+    const endless = hardcore || playMode === 'strikes';
+    const lanes = hardcore || diff === 'hard' ? 4 : 3;
+    const step = song.beatMs / 4;
+    const barMs = song.beatMs * 4;
+    const songBars = song.lead.length;
+    const tune = songNotes(song);
+    const levels = LOFI_TUNING.gap.map((gap) => thinNotes(tune, gap));
+    const state = { rng, last: [], at: -9, mirror: false };
+    const notes = [];
+    let bar = 0;
+    const timeOf = (at) => LOFI_TUNING.LEAD_IN_MS + (at - (at % 2)) * step + (at % 2 ? 2 * step * LOFI_TUNING.SWING : 0);
+    const lastBar = endless ? Infinity : LOFI_TUNING.SINGLE_BARS;
 
-    const { perfect: perfectMs, good: goodMs } = LOFI_TUNING.windows[effDiff];
-    let baseApproach = LOFI_TUNING.approachMs[effDiff];
-    if (speedChoice === 'relaxed') baseApproach = Math.round(baseApproach * 1.18);
-    else if (speedChoice === 'brisk') baseApproach = Math.round(baseApproach * 0.86);
+    /** Two bars at a time: enough to see which way the tune goes. */
+    function addPhrase() {
+      const level = Math.min(2, LOFI_TUNING.level[diff] + (endless && bar >= LOFI_TUNING.tierBars ? 1 : 0));
+      const from = (bar % songBars) * 16;
+      const shift = (bar - (bar % songBars)) * 16;
+      const phrase = levels[level].filter((n) => n.at >= from && n.at < from + 32).map((n) => ({ ...n, at: n.at + shift }));
+      state.mirror = rng() < 0.5;
+      pickLanes(phrase, lanes, state);
+      phrase.forEach((n, i) => {
+        const next = phrase[i + 1]?.at ?? (bar + 2) * 16;
+        const held = Math.min(n.len, next - n.at) - 1;
+        const note = { id: notes.length, lane: n.lane, pitch: n.pitch, hitMs: timeOf(n.at), holdMs: n.len >= 4 && held >= 3 ? held * step : 0, judged: false, holding: false };
+        notes.push(note);
+        // the hardest tables ask for two hands at the top of every fourth bar
+        if (hardcore && n.at % 64 === 0) notes.push({ ...note, id: notes.length, lane: (n.lane + 2) % lanes, holdMs: 0 });
+      });
+      bar += 2;
+    }
+    const fill = (songMs) => { while (bar < lastBar && LOFI_TUNING.LEAD_IN_MS + bar * barMs < songMs + 9000) addPhrase(); };
+    if (endless) fill(0); else while (bar < lastBar) addPhrase();
 
-    let notes = [];
-    const startT = LOFI_TUNING.BEAT_MS * 2;
-    const cursor = extendLofiNotes(notes, 0, startT, endless ? 48000 : 43500, lanes, effDiff, { ...createLofiComposer(options?.rng), endless });
-    // A timed song stops cleanly before the clock does.
-    if (!endless) notes = notes.filter((n) => n.hitMs + n.holdMs <= 43800);
-
+    const speed = { relaxed: 1.18, brisk: 0.86 }[noteSpeed] || 1;
     return {
-      durationMs: 45000,
-      endless,
-      playMode,
-      maxLives,
-      approachMs: baseApproach,
-      lanes,
-      perfectMs,
-      goodMs,
-      notes,
-      cursor,
-      effDiff,
+      song, notes, fill, lanes, endless, barMs,
+      maxLives: hardcore ? 1 : endless ? 3 : 0,
+      endMs: endless ? Infinity : LOFI_TUNING.LEAD_IN_MS + lastBar * barMs,
+      approachMs: Math.round(LOFI_TUNING.approachMs[diff] * speed),
+      windows: LOFI_TUNING.windows[diff],
+      ramp: endless ? LOFI_TUNING.ramp[diff] : null,
     };
   }
 
-  // =========================================================================
-  // GAME 5: LO-FI BEAT TAPPER (Multi-Lane Fixed, Graceful Timing, 3-Strike & Hardcore)
-  // =========================================================================
-  function mountLofiTapper({
-    stageEl,
-    prefs = {},
-    onScore,
-    onQuip,
-    onFinish,
-    audio,
-    registerCleanup,
-    registerPauseHandler,
-  }) {
-    const diff = normalizeDifficulty(prefs.difficulty, 'lofi_tapper');
-    const playMode = diff === 'hardcore' ? 'hardcore' : prefs.playMode || 'timed';
-    audio.setSynthMode?.(prefs.synthTone || 'chime');
-    // A new backing track every round; "Visual Only" keeps the game silent. Tap tones follow its key.
-    const context = prefs.synthTone === 'muted' ? null : audio.getContext?.();
-    const song = createLofiSong();
-    audio.setKey?.(song.transpose);
-    const music = context ? createLofiMusic({ context, song, beatMs: LOFI_TUNING.BEAT_MS, offsetMs: LOFI_TUNING.BEAT_MS * 2 }) : null;
+  const multiplier = (combo) => Math.min(4, 1 + Math.floor(combo / LOFI_TUNING.COMBO_STEP));
 
-    const W = 440;
-    const H = 310;
-    const START_Y = 56;
-    const HIT_Y = 256;
-    const chart = generateLofiChart(diff, {
-      noteSpeed: prefs.noteSpeed || 'standard',
-      playMode,
-    });
-    const numLanes = chart.lanes || 3;
-    const pxPerMs = (HIT_Y - START_Y) / chart.approachMs;
-    const ramp = chart.endless ? LOFI_TUNING.ramp[chart.effDiff] : null;
-    const laneKeys = getLofiKeys(prefs.laneKeys);
-    let rate = 1; // current speed of an endless run
-    let announced = 0; // speed steps of 10% already called out
+  // ---------------------------------------------------------------- the game
+  const COLORS = { text: '#bffdf4', hot: '#ff74a8', dim: '#9a63e0', edge: '#06051a', bar: '#5c2a97' };
+  const LANES = [{ main: '#ff5fb0', lit: '#ffc0e6', dark: '#8b2f7a' }, { main: '#3fe0e0', lit: '#c9fff6', dark: '#167d92' }, { main: '#ffc06a', lit: '#fff0c0', dark: '#b8662f' }, { main: '#8fe66a', lit: '#e4ffc4', dark: '#3f9150' }];
+  const GOLD = { main: '#ffd84a', lit: '#fff8c8', dark: '#c8892a' };
+  const LANE_W = 40;
+  const REC = 30;
+  const ARROWS = { 3: ['ArrowLeft', 'ArrowDown', 'ArrowRight'], 4: ['ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight'] };
+  const nowMs = () => root.performance?.now?.() ?? Date.now();
 
-    const padSpecs =
-      numLanes === 4
-        ? ['←', '↓', '↑', '→'].map((arrow, lane) => ({ lane, label: `${laneKeys[lane]} / ${arrow}` }))
-        : [
-            { lane: 0, label: 'A / ← (Tap/Hold)' },
-            { lane: 1, label: 'S / ↓ (Tap/Hold)' },
-            { lane: 2, label: 'D / → (Tap/Hold)' },
-          ];
+  function create({ screen, actor, audio, prefs = {}, fx, onScore, onFinish, rng = Math.random }) {
+    const songId = LOFI_SONGS[prefs.song] ? prefs.song : 'rain';
+    const chart = createChart(prefs.difficulty, { song: songId, playMode: prefs.playMode, noteSpeed: prefs.noteSpeed, rng });
+    const { song, notes, lanes } = chart;
+    const letters = lanes === 4 ? getLofiKeys(prefs.laneKeys) : ['A', 'S', 'D'];
+    const view = () => ({ x: Math.round((screen.W - 480) / 2), y: screen.H - 270 });
+    const hitY = () => view().y + 227;
+    const boardX = () => view().x + 262 - lanes * (LANE_W / 2);
+    const laneX = (lane) => boardX() + lane * LANE_W + 19;
 
-    stageEl.innerHTML = `
-      <div class="kip-arcade-lofi-wrap">
-        <canvas class="kip-arcade-crt-canvas" width="${W}" height="${H}" id="kip-arcade-lofi-canvas"></canvas>
-        <div class="kip-arcade-lofi-pads ${numLanes === 4 ? 'is-lanes-4' : ''}">
-          ${padSpecs.map((p) => `<button type="button" class="kip-arcade-lofi-pad" data-lane="${p.lane}">${p.label}</button>`).join('')}
-        </div>
-      </div>
-    `;
-
-    const canvas = stageEl.querySelector('#kip-arcade-lofi-canvas');
-    const ctx = canvas.getContext('2d');
-    const padBtns = Array.from(stageEl.querySelectorAll('.kip-arcade-lofi-pad'));
-    const laneX = numLanes === 4 ? [82, 174, 266, 358] : [100, 220, 340];
-    const laneColors = ['#E09132', '#58B2BA', '#6FB07F', '#C978A8'];
-
+    let elapsed = 0; // real time played
+    let songMs = 0; // where the song is
+    let rate = 1;
+    let frameAt = nowMs();
+    let first = 0; // the first record still to be judged
     let score = 0;
     let combo = 0;
-    let hitsCount = 0;
-    let totalJudged = 0;
-    let lives = chart.maxLives || 0;
-    let feedbackText = chart.playMode === 'hardcore' ? 'HARDCORE · 1 LIFE' : chart.playMode === 'strikes' ? '3-STRIKE ENDLESS' : 'WARM-UP GROOVE';
-    let feedbackAlpha = 1;
-    let finished = false;
+    let bestCombo = 0;
+    let lives = chart.maxLives;
+    let done = false;
     let paused = false;
-    let pausedAt = 0;
-    let pausedTotalMs = 0;
-    const laneDown = Array.from({ length: numLanes }, () => false);
-    const activeHolds = Array.from({ length: numLanes }, () => null);
-    const padFlash = Array.from({ length: numLanes }, () => 0);
-    const songStart = performance.now();
-    let lastHoldTickAt = 0;
-    let lastFrame = 0;
-    let rafId = null;
+    let steps = 0; // speed steps called out
+    const count = { perfect: 0, good: 0, miss: 0 };
+    const down = Array(lanes).fill(false);
+    const held = Array(lanes).fill(null);
+    const caught = Array.from({ length: lanes }, () => ({ age: 999, gold: false }));
+    const rings = [];
+    let tick = 0;
+    let bump = 0; // the combo number jumps when it grows
+    const fever = () => multiplier(combo) === 4;
 
-    const getClock = (nowTs = performance.now()) =>
-      getLofiClock(Math.max(0, (paused ? pausedAt : nowTs) - songStart - pausedTotalMs), ramp);
-    const getSongMs = (nowTs) => getClock(nowTs).songMs;
+    const music = audio.song?.(songId) || null;
+    actor.costume({ headphones: true, bop: true });
 
-    function handleMistake(reasonText) {
+    function award(points) {
+      score += Math.round(points);
+      onScore(score);
+    }
+
+    function mistake(lane, word) {
+      const had = fever();
+      count.miss += 1;
       combo = 0;
-      totalJudged += 1;
-      audio.miss();
-      feedbackText = reasonText;
-      feedbackAlpha = 0.9;
-      if (chart.endless) {
-        lives -= 1;
-        if (lives <= 0) {
-          lives = 0;
-          finished = true;
-          music?.stop();
-          audio.lose();
-          onFinish(score);
-        }
-      }
+      music?.lead(false);
+      music?.top(false);
+      audio.scratch();
+      actor.feel(had ? 'dizzy' : 'worry', 700);
+      fx.word(laneX(lane), hitY() - 32, word, { color: '#ff8f9c', edge: COLORS.edge, life: 620 });
+      fx.shake(had ? 3 : 1.4);
+      if (!chart.endless) return;
+      lives -= 1;
+      if (lives <= 0) end();
     }
 
-    function pressLane(lane) {
-      if (finished || paused || lane < 0 || lane >= numLanes || laneDown[lane]) return;
-      laneDown[lane] = true;
-      padFlash[lane] = 10;
-      padBtns[lane]?.classList.add('is-pressed');
+    function end() {
+      if (done) return;
+      done = true;
+      const total = count.perfect + count.good + count.miss;
+      const share = total ? (count.perfect + count.good) / total : 0;
+      music?.wind();
+      if (chart.endless) audio.lose(); else audio.win();
+      const title = chart.endless ? 'The needle skipped' : share > 0.96 ? 'Encore!' : share > 0.75 ? 'Good set' : 'Sound check';
+      onFinish(score, { title, happy: share > 0.75, rows: [['Records caught', `${count.perfect + count.good} of ${total}`], ['Perfect', count.perfect], ['Longest streak', bestCombo]] });
+    }
 
-      const songMs = getSongMs();
-      let hitNote = null;
-      let bestDiff = Infinity;
-      for (const n of chart.notes) {
+    function press(lane, at = nowMs()) {
+      if (done || paused || lane < 0 || lane >= lanes || down[lane]) return;
+      down[lane] = true;
+      const here = songMs + clamp(at - frameAt, 0, 60) * rate;
+      let hit = null;
+      let off = Infinity;
+      for (let i = first; i < notes.length && notes[i].hitMs < here + chart.windows.good * 2 * rate; i += 1) {
+        const n = notes[i];
         if (n.judged || n.lane !== lane) continue;
-        const diffMs = Math.abs(n.hitMs - songMs) / rate; // real milliseconds
-        if (diffMs <= chart.goodMs && diffMs < bestDiff) {
-          bestDiff = diffMs;
-          hitNote = n;
-        }
+        const d = (here - n.hitMs) / rate;
+        if (Math.abs(d) < Math.abs(off)) { off = d; hit = n; }
       }
-
-      if (hitNote) {
-        hitNote.judged = true;
-        combo += 1;
-        hitsCount += 1;
-        totalJudged += 1;
-        const mult = Math.min(4, 1 + Math.floor(combo / 6));
-        const isPerfect = bestDiff <= chart.perfectMs;
-        const pts = (isPerfect ? 100 : 65) * mult;
-        score += pts;
-        onScore(score);
-        audio.hit(lane);
-
-        if (hitNote.holdMs > 0) {
-          hitNote.holding = true;
-          activeHolds[lane] = hitNote;
-          feedbackText = `HOLD! x${mult}`;
-        } else {
-          feedbackText = isPerfect ? `PERFECT x${mult}` : `GOOD x${mult}`;
-        }
-        feedbackAlpha = 1;
-
-        if (combo > 0 && combo % 8 === 0) {
-          const pool = GAME_QUIPS.lofi_tapper.milestone;
-          onQuip(pool[Math.floor(Math.random() * pool.length)]);
-        }
-      } else if (chart.notes.some((n) => !n.judged && n.lane === lane && Math.abs(n.hitMs - songMs) <= chart.goodMs * 2 * rate)) {
-        // Only a badly timed tap near a note counts; stray taps on an empty lane are ignored.
-        handleMistake('EARLY / LATE');
+      if (!hit || Math.abs(off) > chart.windows.good) {
+        // a tap close to a record but off the beat counts; tapping an empty lane does not
+        if (hit && Math.abs(off) <= chart.windows.good * 2) mistake(lane, off < 0 ? 'EARLY' : 'LATE'); else audio.click();
+        return;
+      }
+      const perfect = Math.abs(off) <= chart.windows.perfect;
+      const was = multiplier(combo);
+      hit.judged = true;
+      combo += 1;
+      bump = 160;
+      bestCombo = Math.max(bestCombo, combo);
+      count[perfect ? 'perfect' : 'good'] += 1;
+      const mult = multiplier(combo);
+      award((perfect ? 100 : 65) * mult);
+      music?.lead(true);
+      if (music?.playing) audio.tap(perfect); else audio.note(hit.pitch, hit.holdMs || 260);
+      const c = fever() ? GOLD : LANES[lane];
+      caught[lane] = { age: 0, gold: fever() };
+      rings.push({ lane, age: 0, color: c.lit });
+      fx.burst(laneX(lane), hitY() - 4, perfect ? 12 : 6, { colors: [c.main, c.lit], speed: perfect ? 110 : 70, up: 40, life: 380 });
+      fx.word(laneX(lane), hitY() - 32, perfect ? 'PERFECT' : off < 0 ? 'EARLY' : 'LATE', { color: perfect ? c.lit : '#b9a8ff', edge: COLORS.edge, life: 420, rise: 10 });
+      if (hit.holdMs) { hit.holding = true; held[lane] = hit; }
+      if (mult > was) {
+        const v = view();
+        fx.word(v.x + 262, v.y + 96, mult === 4 ? 'FEVER!' : `x${mult}`, { color: mult === 4 ? GOLD.main : COLORS.text, edge: COLORS.edge, scale: mult === 4 ? 3 : 2, life: 900 });
+        if (mult === 4) { music?.top(true); fx.flash(GOLD.main, 260, 0.25); audio.coin(); actor.feel('star', 1800); actor.say(pickOne(GAME_QUIPS.lofi_tapper.milestone), 2200); }
+        actor.hop(mult === 4 ? 120 : 70);
       }
     }
 
-    function releaseLane(lane) {
-      if (lane < 0 || lane >= numLanes) return;
-      laneDown[lane] = false;
-      padBtns[lane]?.classList.remove('is-pressed');
-      const held = activeHolds[lane];
-      if (held) {
-        const songMs = getSongMs();
-        const endMs = held.hitMs + held.holdMs;
-        if (songMs >= endMs - 220) {
-          score += 50;
-          onScore(score);
-          feedbackText = 'HOLD COMPLETE +50';
-          feedbackAlpha = 1;
-        }
-        held.holding = false;
-        activeHolds[lane] = null;
-      }
+    function letGo(lane) {
+      if (lane < 0 || lane >= lanes) return;
+      down[lane] = false;
+      const n = held[lane];
+      if (!n) return;
+      held[lane] = null;
+      n.holding = false;
+      if (songMs >= n.hitMs + n.holdMs - 220 * rate) finishHold(lane);
     }
 
-    padBtns.forEach((b) => {
-      const lane = Number(b.dataset.lane);
-      b.addEventListener('mousedown', (e) => {
-        e.preventDefault();
-        pressLane(lane);
-      });
-      b.addEventListener('mouseup', () => releaseLane(lane));
-      b.addEventListener('mouseleave', () => {
-        if (laneDown[lane]) releaseLane(lane);
-      });
-      b.addEventListener('touchstart', (e) => {
-        e.preventDefault();
-        pressLane(lane);
-      });
-      b.addEventListener('touchend', () => releaseLane(lane));
-    });
+    function finishHold(lane) {
+      award(50 * multiplier(combo));
+      rings.push({ lane, age: 0, color: LANES[lane].lit });
+      fx.burst(laneX(lane), hitY(), 10, { colors: [LANES[lane].lit, '#ffffff'], speed: 90, up: 50, life: 420 });
+    }
 
-    const laneForKey = (e) => {
-      const letters = numLanes === 4 ? laneKeys : ['A', 'S', 'D'];
-      const arrows = numLanes === 4 ? ['ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight'] : ['ArrowLeft', 'ArrowDown', 'ArrowRight'];
-      const arrow = arrows.indexOf(e.key);
-      return arrow >= 0 ? arrow : letters.indexOf(e.key.toUpperCase());
-    };
+    /** The game follows the recording while there is one, and its own clock otherwise. */
+    function keepTime(dt) {
+      elapsed += dt;
+      frameAt = nowMs();
+      rate = getLofiClock(elapsed, chart.ramp).rate;
+      songMs += dt * rate;
+      if (!music || audio.getSound() !== 'all') return;
+      if (!music.playing) { if (music.loaded) music.play(songMs - LOFI_TUNING.LEAD_IN_MS, rate); return; }
+      music.rate(rate);
+      const gap = music.position() + LOFI_TUNING.LEAD_IN_MS - songMs;
+      songMs += Math.abs(gap) > 150 ? gap : gap * 0.12;
+    }
 
-    const onKeyDown = (e) => {
-      if (finished || paused || e.repeat) return;
-      const lane = laneForKey(e);
-      if (lane >= 0) {
-        e.preventDefault();
-        pressLane(lane);
+    function drawBoard(g, v) {
+      const [x, w, y1] = [boardX(), lanes * LANE_W, screen.H];
+      const hot = fever();
+      g.rect(x - 5, 0, w + 9, y1, '#06051a');
+      g.rect(x - 4, 0, 3, y1, hot ? GOLD.main : '#ff5fb0');
+      g.rect(x + w, 0, 3, y1, hot ? GOLD.main : '#3fe0e0');
+      g.rect(x - 1, 0, w + 1, y1, '#0d0a2a');
+      const px = hitY() / chart.approachMs;
+      const beat = song.beatMs;
+      const from = songMs - LOFI_TUNING.LEAD_IN_MS;
+      for (let b = Math.max(0, Math.ceil((from - 200) / beat)); ; b += 1) {
+        const y = Math.round(hitY() - (b * beat - from) * px);
+        if (y < 0) break;
+        g.hline(x, y, w - 1, b % 4 ? '#17123f' : '#352678');
       }
-    };
-    const onKeyUp = (e) => {
-      if (paused) return;
-      const lane = laneForKey(e);
-      if (lane >= 0) {
-        e.preventDefault();
-        releaseLane(lane);
-      }
-    };
+      for (let i = 1; i < lanes; i += 1) g.vline(x + i * LANE_W - 1, 0, y1, '#231a58');
+      down.forEach((on, i) => { if (on) for (let k = 0; k < 5; k += 1) tint(g, x + i * LANE_W, hitY() - 24 - k * 26, LANE_W - 1, 26, LANES[i].main, 0.24 - k * 0.045); });
+      g.rect(x - 1, v.y + 202, w + 1, y1, '#06051a');
+      g.hline(x - 1, v.y + 203, w, hot ? GOLD.dark : '#5a3ea6');
+      const sheet = pic('lofi/decks');
+      if (sheet) for (let i = 0; i < lanes; i += 1) g.x.drawImage(sheet, i * LANE_W, down[i] || caught[i].age < 110 ? LANE_W : 0, LANE_W, LANE_W, x + i * LANE_W, v.y + 206, LANE_W, LANE_W);
+      letters.forEach((k, i) => draw(g, laneX(i), v.y + 255, k, { color: down[i] ? '#ffffff' : LANES[i].main, edge: COLORS.edge, align: 'c' }));
+    }
 
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
+    function record(g, lane, y, gold, spin) {
+      const sheet = pic('lofi/records');
+      if (sheet) g.x.drawImage(sheet, (gold ? 4 : lane) * REC, spin * REC, REC, REC, laneX(lane) - 15, Math.round(y) - 15, REC, REC);
+    }
 
-    function render(now) {
-      if (finished) return;
-      const dt = paused || !lastFrame ? 0 : Math.min(50, now - lastFrame) / (1000 / 60);
-      lastFrame = now;
-      const clock = getClock(now);
-      const songMs = clock.songMs;
-      rate = clock.rate;
-      const timeLeft = Math.max(0, Math.ceil((chart.durationMs - songMs) / 1000));
-
-      if (!paused) {
-        if (chart.endless && chart.cursor && songMs > chart.cursor.nextMs - 12000) {
-          chart.cursor = extendLofiNotes(
-            chart.notes,
-            chart.cursor.nextStep,
-            chart.cursor.nextMs,
-            chart.cursor.nextMs + 22000,
-            numLanes,
-            chart.effDiff,
-            chart.cursor.state
-          );
-        }
-
-        music?.update(songMs, rate);
-        if (Math.floor((rate - 1) * 10 + 1e-6) > announced) {
-          announced += 1;
-          feedbackText = `SPEED UP +${announced * 10}%`;
-          feedbackAlpha = 1;
-        }
-
-        // Sustained hold ticks every 140ms while holding an active note
-        if (now - lastHoldTickAt > 140) {
-          lastHoldTickAt = now;
-          for (let l = 0; l < numLanes; l++) {
-            const hn = activeHolds[l];
-            if (!hn || !laneDown[l]) continue;
-            const endMs = hn.hitMs + hn.holdMs;
-            if (songMs <= endMs) {
-              score += 15;
-              hn.heldTicks += 1;
-              onScore(score);
-              audio.holdTick(l);
-            } else {
-              score += 50;
-              onScore(score);
-              feedbackText = 'HOLD COMPLETE +50';
-              feedbackAlpha = 1;
-              hn.holding = false;
-              activeHolds[l] = null;
-            }
-          }
-        }
-
-        // Check missed notes past forgiving hit window
-        for (const n of chart.notes) {
-          if (finished) break;
-          if (!n.judged && songMs - n.hitMs > chart.goodMs * rate) {
-            n.judged = true;
-            handleMistake('MISS');
-          }
-        }
-        if (finished) return;
-
-        if (!chart.endless && songMs >= chart.durationMs) {
-          finished = true;
-          music?.stop();
-          audio.win();
-          onFinish(score);
-          return;
-        }
-      }
-
-      ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = '#130E0A';
-      ctx.fillRect(0, 0, W, H);
-
-      // Top bar: progress for timed, lives indicator for strikes/hardcore
-      if (chart.endless) {
-        ctx.fillStyle = chart.playMode === 'hardcore' ? 'rgba(223, 100, 73, 0.25)' : 'rgba(88, 178, 186, 0.22)';
-        ctx.fillRect(0, 0, W, 4);
-      } else {
-        const progPct = Math.min(1, songMs / chart.durationMs);
-        ctx.fillStyle = 'rgba(255, 190, 85, 0.16)';
-        ctx.fillRect(0, 0, W, 4);
-        ctx.fillStyle = '#E09132';
-        ctx.fillRect(0, 0, W * progPct, 4);
-      }
-
-      const bob = paused ? 0 : Math.sin(songMs * 0.008) * 2.8;
-      drawMiniKipCanvas(ctx, W / 2 - 26, 10, 52, 36, combo >= 6 ? '^_^' : '>_', bob);
-
-      const accPct = totalJudged > 0 ? Math.round((hitsCount / totalJudged) * 100) : 100;
-      ctx.fillStyle = chart.playMode === 'hardcore' ? '#F2985D' : '#B8ACA0';
-      ctx.font = '700 11px "JetBrains Mono", monospace';
-      ctx.textAlign = 'left';
-      if (chart.endless) {
-        const hearts = chart.maxLives === 1 ? '1 LIFE' : `LIVES: ${lives}/${chart.maxLives}`;
-        ctx.fillText(`${hearts} · ACC: ${accPct}%${rate > 1.005 ? ` · x${rate.toFixed(2)}` : ''}`, 14, 28);
-      } else {
-        ctx.fillText(`TIME: ${timeLeft}s · ACC: ${accPct}%`, 14, 28);
-      }
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#FFBE55';
-      ctx.fillText(`COMBO: ${combo}`, W - 14, 28);
-
-      // Lanes & Hit Rings
-      for (let i = 0; i < numLanes; i++) {
-        ctx.strokeStyle = laneDown[i] ? laneColors[i] : 'rgba(255, 224, 180, 0.14)';
-        ctx.lineWidth = laneDown[i] ? 3 : 2;
-        ctx.beginPath();
-        ctx.moveTo(laneX[i], START_Y);
-        ctx.lineTo(laneX[i], HIT_Y + 22);
-        ctx.stroke();
-
-        if (padFlash[i] > 0) padFlash[i] -= dt;
-        const pressed = laneDown[i] || padFlash[i] > 0;
-        drawArt(ctx, 'notes', (pressed ? 8 : 4) + i, laneX[i] - 26, HIT_Y - 26, 52, 52);
-      }
-
-      // Draw Tap & Hold Notes synced strictly to songMs
-      for (const n of chart.notes) {
-        const tailMs = n.hitMs + (n.holdMs || 0);
-        if (tailMs < songMs - 240 || n.hitMs > songMs + chart.approachMs + 120) continue;
+    function drawRecords(g) {
+      const px = hitY() / chart.approachMs;
+      const spin = Math.floor(songMs / (song.beatMs / 2)) % 2;
+      const hot = fever();
+      for (let i = notes.length - 1; i >= first; i -= 1) {
+        const n = notes[i];
+        const y = hitY() - (n.hitMs - songMs) * px;
+        if (y - n.holdMs * px > screen.H + 20 || y - n.holdMs * px < -screen.H * 2) continue;
         if (n.judged && !n.holding) continue;
-
-        const headY = n.holding ? HIT_Y : HIT_Y - (n.hitMs - songMs) * pxPerMs;
-        const tailY = HIT_Y - (tailMs - songMs) * pxPerMs;
-        const color = laneColors[n.lane];
-
-        if (n.holdMs > 0) {
-          const barTop = Math.max(START_Y, Math.min(headY, tailY));
-          const barBot = Math.min(HIT_Y + 6, Math.max(headY, tailY));
-          if (barBot > barTop) {
-            ctx.save();
-            ctx.fillStyle = color;
-            ctx.globalAlpha = n.holding ? 0.85 : 0.45;
-            ctx.beginPath();
-            ctx.roundRect(laneX[n.lane] - 7, barTop, 14, barBot - barTop, 7);
-            ctx.fill();
-            ctx.strokeStyle = '#FFF3D1';
-            ctx.lineWidth = 1.4;
-            ctx.stroke();
-            ctx.restore();
+        const c = hot ? GOLD : LANES[n.lane];
+        const head = n.holding ? hitY() : y;
+        if (n.holdMs) {
+          const top = Math.max(-4, y - n.holdMs * px);
+          if (head > top) {
+            const [x, h] = [laneX(n.lane), head - top];
+            g.rect(x - 6, top, 13, h, '#06051a');
+            g.rect(x - 5, top, 11, h, n.holding ? c.main : c.dark);
+            g.rect(x - 3, top, 7, h, n.holding ? c.lit : c.main);
+            for (let q = Math.round(top) + ((Math.round(songMs / 40)) % 6); q < head; q += 6) g.rect(x - 1, q, 3, 2, n.holding ? '#ffffff' : c.dark);
+            g.rect(x - 6, top - 2, 13, 3, c.lit);
           }
         }
-
-        if (headY >= START_Y - 12 && headY <= HIT_Y + 28) {
-          drawArt(ctx, 'notes', n.lane, laneX[n.lane] - 26, headY - 26, 52, 52);
-          if (n.holdMs > 0) {
-            ctx.fillStyle = '#FFF3D1';
-            ctx.beginPath();
-            ctx.arc(laneX[n.lane], headY, 7, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#140F0B';
-            ctx.font = '700 9px "JetBrains Mono", monospace';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('H', laneX[n.lane], headY + 0.5);
-          }
-        }
+        if (head > -16) record(g, n.lane, head, hot, n.holding ? Math.floor(tick / 90) % 2 : spin);
       }
-
-      if (feedbackAlpha > 0) {
-        ctx.save();
-        ctx.globalAlpha = feedbackAlpha;
-        ctx.fillStyle = /MISS|EARLY/.test(feedbackText) ? '#DF6449' : '#FFBE55';
-        ctx.font = '700 12px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(feedbackText, W / 2, HIT_Y - 34);
-        ctx.restore();
-        feedbackAlpha = Math.max(0, feedbackAlpha - 0.024 * dt);
-      }
-
-      rafId = requestAnimationFrame(render);
+      // a caught record turns on the platter for a moment
+      caught.forEach((q, i) => { if (q.age < 200 && !held[i]) record(g, i, hitY(), q.gold, Math.floor(q.age / 70) % 2); });
+      for (const r of rings) { const u = r.age / 260; if (u < 1) { ring(g, laneX(r.lane), hitY(), 14 + u * 14, r.color); ring(g, laneX(r.lane), hitY(), 15 + u * 14, r.color); } }
     }
 
-    rafId = requestAnimationFrame(render);
+    const beatPart = () => { const at = songMs - LOFI_TUNING.LEAD_IN_MS; return at < 0 ? 1 : (at % song.beatMs) / song.beatMs; };
+    const kick = () => (still() ? 0 : Math.max(0, 1 - beatPart() * 2.4));
 
-    registerPauseHandler?.((p) => {
-      const next = Boolean(p);
-      if (next === paused) return;
-      if (next) {
-        pausedAt = performance.now();
-        paused = true;
-        music?.pause();
-      } else {
-        pausedTotalMs += Math.max(0, performance.now() - pausedAt);
-        paused = false;
+    function drawCity(g, v) {
+      const [cx, cy] = [v.x + 108, v.y + 94];
+      const turn = tick / (fever() ? 700 : 1800);
+      for (const side of [0, Math.PI]) for (let q = -3; q <= 3; q += 1) { const a = turn + side + q * 0.05; g.x.globalAlpha = 0.24 - Math.abs(q) * 0.05; g.line(cx + Math.cos(a) * 25, cy + Math.sin(a) * 25, cx + Math.cos(a) * 51, cy + Math.sin(a) * 51, fever() ? GOLD.main : '#bffdf4'); }
+      g.x.globalAlpha = 1;
+      for (let i = 0; i < 28; i += 1) {
+        const h = 34 + ((i * 37) % 47);
+        const rows = Math.floor((h - 7) / 5);
+        const lit = Math.round(clamp(0.16 + 0.3 * Math.sin(tick / 310 + i * 1.7) ** 2 + 0.24 * Math.sin(tick / 190 + i * 0.6) ** 2 + kick() * 0.3 + multiplier(combo) * 0.05, 0, 1) * rows);
+        for (let r = rows - lit; r < rows; r += 1) {
+          const f = 1 - r / rows;
+          const col = fever() ? (f > 0.6 ? GOLD.lit : GOLD.main) : f > 0.72 ? '#ff74a8' : f > 0.45 ? '#c94bb0' : '#3fe0e0';
+          for (let q = 0; q < 4; q += 1) if ((i * 5 + r * 3 + q) % 7) g.rect(v.x - 77 + i * 23 + q * 4, v.y + 208 - h + 5 + r * 5, 3, 2, col);
+        }
       }
-    });
+      if (combo > 1) {
+        const up = still() ? 0 : Math.round(Math.max(0, bump / 160) * 3);
+        draw(g, cx, cy - 11 - up, `${combo}`, { color: '#4d1a4f', edge: combo > 99 ? '#ffc0e6' : null, align: 'c', scale: 2 });
+        draw(g, cx, cy + 7, 'ROW', { color: '#8b2f7a', align: 'c' });
+      }
+      const mult = multiplier(combo);
+      if (mult > 1) {
+        const [mx, my] = [cx + 40, cy - 40];
+        g.circ(mx, my, 12, '#06051a');
+        g.circ(mx, my, 11, mult === 4 ? GOLD.main : '#5c2a97');
+        draw(g, mx, my - 3, `x${mult}`, { color: mult === 4 ? '#4d1a4f' : '#ffffff', align: 'c' });
+      }
+    }
 
-    registerCleanup(() => {
-      finished = true;
-      music?.stop();
-      audio.setKey?.(0);
-      if (rafId) cancelAnimationFrame(rafId);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-    });
+    function drawBox(g, v) {
+      const [x, y] = [v.x + 24, v.y + 146];
+      const k = Math.round(kick() * 3);
+      g.img(pic('lofi/box'), x, y);
+      for (const cx of [x + 28, x + 115]) {
+        const cy = y + 51;
+        g.circ(cx, cy, 15 + k, '#231a58'); g.circ(cx, cy, 13 + k, '#352678'); g.circ(cx, cy, 11 + k, '#231a58'); g.circ(cx, cy, 6 + k, '#06051a'); g.circ(cx, cy, 4 + k, fever() ? GOLD.main : '#9a63e0'); g.rect(cx - 2 - k, cy - 2 - k, 2, 2, '#ffffff');
+      }
+      // the tape winds from one reel to the other as the song goes
+      const total = chart.endless ? song.lead.length * chart.barMs : chart.endMs - LOFI_TUNING.LEAD_IN_MS;
+      const at = clamp(((Math.max(0, songMs - LOFI_TUNING.LEAD_IN_MS)) % total) / total, 0, 1);
+      for (const [cx, r] of [[x + 65, 6 - at * 3], [x + 79, 3 + at * 3]]) {
+        const cy = y + 46;
+        g.circ(cx, cy, Math.round(r), '#06051a'); g.circ(cx, cy, 2, '#ffe6dc');
+        const a = songMs / 260;
+        g.px(cx + Math.round(Math.cos(a) * 1.4), cy + Math.round(Math.sin(a) * 1.4), '#8b2f7a');
+      }
+      draw(g, x + 10, y + 19, song.name.toUpperCase(), { color: '#3fe0e0', size: 's' });
+      const left = chart.endless ? `x${rate.toFixed(1)}` : `${Math.max(0, Math.ceil((chart.endMs - songMs) / 1000))}`;
+      draw(g, x + 134, y + 19, left, { color: '#ffc06a', size: 's', align: 'r' });
+    }
+
+    function drawLives(g, v) {
+      for (let i = 0; i < chart.maxLives; i += 1) {
+        const [x, y] = [v.x + 14 + i * 15, v.y + 48];
+        const on = i < lives;
+        g.circ(x, y, 6, '#06051a'); g.circ(x, y, 5, on ? '#ff5fb0' : '#231a58'); g.circ(x, y, 2, on ? '#ffc0e6' : '#17123f'); g.px(x, y, '#06051a');
+      }
+    }
+
+    return {
+      colors: COLORS,
+      ownMusic: true,
+      chart,
+      get state() { return { songMs, rate, combo, lives, score, count, done }; },
+      press,
+      letGo,
+      update(dt, over) {
+        tick += dt;
+        bump = Math.max(0, bump - dt);
+        for (const q of caught) q.age += dt;
+        for (const r of rings) r.age += dt;
+        while (rings.length && rings[0].age > 260) rings.shift();
+        if (over || done) return;
+        const before = songMs;
+        keepTime(dt);
+        chart.fill(songMs);
+        if (chart.ramp && Math.floor((rate - 1) * 10 + 1e-6) > steps) { steps += 1; const v = view(); fx.word(v.x + 262, v.y + 70, 'FASTER!', { color: GOLD.lit, edge: COLORS.edge, scale: 2, life: 1100 }); audio.zap(); }
+        for (let lane = 0; lane < lanes; lane += 1) {
+          const n = held[lane];
+          if (!n) continue;
+          const upTo = Math.min(songMs, n.hitMs + n.holdMs);
+          const tenths = Math.floor(upTo / 140) - Math.floor(Math.max(before, n.hitMs) / 140);
+          if (tenths > 0) { award(15 * tenths * multiplier(combo)); fx.burst(laneX(lane), hitY() - 6, 2, { colors: [LANES[lane].lit], speed: 60, up: 50, life: 300 }); }
+          if (songMs >= n.hitMs + n.holdMs) { held[lane] = null; n.holding = false; finishHold(lane); }
+        }
+        for (let i = first; i < notes.length && notes[i].hitMs < songMs; i += 1) {
+          const n = notes[i];
+          if (!n.judged && songMs - n.hitMs > chart.windows.good * rate) { n.judged = true; mistake(n.lane, 'MISS'); if (done) return; }
+        }
+        while (first < notes.length && notes[first].judged && !notes[first].holding) first += 1;
+        if (songMs >= chart.endMs) end();
+      },
+      pause(on) {
+        paused = on;
+        frameAt = nowMs();
+        if (on) { music?.stop(); down.fill(false); }
+      },
+      destroy() {
+        music?.stop();
+        actor.costume({});
+      },
+      pointer(type, x) {
+        const lane = Math.floor((x - boardX()) / LANE_W);
+        if (type === 'down') press(lane);
+        if (type === 'up' || type === 'leave') for (let i = 0; i < lanes; i += 1) letGo(i);
+      },
+      key(type, code, e) {
+        const arrow = ARROWS[lanes].indexOf(code);
+        const lane = arrow >= 0 ? arrow : letters.findIndex((k) => code === `Key${k}`);
+        if (lane < 0) return false;
+        if (type === 'up') letGo(lane); else if (!e?.repeat) press(lane);
+        return true;
+      },
+      draw(g) {
+        const v = view();
+        g.img(pic('lofi/sky'), Math.round((screen.W - 640) / 2), screen.H - 360);
+        drawCity(g, v);
+        drawBox(g, v);
+        g.img(pic('lofi/roof'), Math.round((screen.W - 640) / 2), v.y + 190);
+        actor.lookAt(laneX(1), v.y + 150);
+        actor.draw(g, v.x + 412, v.y + 219, { arms: fever() && beatPart() < 0.5 ? 'up' : undefined });
+        drawBoard(g, v);
+        drawRecords(g);
+        drawLives(g, v);
+        actor.drawBubble(g, { x: v.x + 404, y: v.y + 124 }, screen.W, 1);
+      },
+    };
   }
 
-  const api = {
-    LOFI_TUNING,
-    LOFI_CELLS,
-    getLofiClock,
-    extendLofiNotes,
-    generateLofiChart,
-    mountLofiTapper,
-  };
+  const api = { LOFI_TUNING, getLofiClock, thinNotes, pickLanes, createChart, multiplier };
   parts.lofiTapper = api;
-  registerGame({ id: 'lofi_tapper', config: GAME_CONFIGS.lofi_tapper, create: (stageEl, opts) => mountLofiTapper({ ...opts, stageEl }) });
+  registerGame({ id: 'lofi_tapper', create, pictures: ['lofi/sky', 'lofi/box', 'lofi/roof', 'lofi/decks', 'lofi/records'] });
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

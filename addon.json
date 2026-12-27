@@ -1,8 +1,8 @@
 {
   "id": "kip-arcade",
   "name": "Kip's Break Arcade",
-  "version": "1.0.2",
-  "description": "Five quick CRT mini-games for your Pomodoro breaks, full screen like the arcade that used to ship with PolyKit: Coffee Drop, Espresso Cup Shuffle, Late to Lecture, Lo-Fi Beat Tapper and Untangle Kip's Signal. Break games give Kip XP.",
+  "version": "2.0.0",
+  "description": "Five pixel-art arcade games for your Pomodoro breaks, with Kip in every one: Planet Jam, Overdue, Untangle Kip's Signal, Late to Lecture and Lo-Fi Beat Tapper. Break games give Kip XP.",
   "author": "AL-Sayed1",
   "homepage": "https://github.com/AL-Sayed1/polykit-kip-arcade",
   "logo": "logo.png",
@@ -10,19 +10,32 @@
   "main": "main.js",
   "renderer": {
     "scripts": [
+      "arcade/kip/pixel.js",
+      "arcade/kip/looks.js",
+      "arcade/kip/wear.js",
+      "arcade/kip/faces.js",
+      "arcade/kip/sprite.js",
       "arcade/catalog.js",
       "arcade/registry.js",
       "arcade/stats.js",
       "arcade/audio.js",
-      "arcade/art.js",
-      "arcade/kipSprites.js",
-      "arcade/games/coffeeDrop.js",
-      "arcade/games/cupShuffle.js",
+      "arcade/text.js",
+      "arcade/images.js",
+      "arcade/fx.js",
+      "arcade/planets.js",
+      "arcade/physics.js",
+      "arcade/actor.js",
+      "arcade/miniKip.js",
+      "arcade/screen.js",
+      "arcade/titles.js",
+      "arcade/intro.js",
+      "arcade/menus.js",
+      "arcade/games/planetJam.js",
+      "arcade/games/overdue.js",
       "arcade/games/signalUntangle.js",
       "arcade/games/lateLecture.js",
-      "arcade/lofiMusic.js",
+      "arcade/songs.js",
       "arcade/games/lofiTapper.js",
-      "arcade/menuHero.js",
       "arcade/core.js",
       "arcade/index.js",
       "app/help.js",
@@ -30,8 +43,7 @@
       "app/app.js"
     ],
     "styles": [
-      "styles/arcade.css",
-      "styles/showcase.css"
+      "styles/arcade.css"
     ]
   }
 }

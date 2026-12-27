@@ -1,14 +1,16 @@
 # Kip's Break Arcade
 
-An official addon for [PolyKit](https://github.com/AL-Sayed1/polykit): five quick CRT mini-games for your study breaks.
+An official addon for [PolyKit](https://github.com/AL-Sayed1/polykit): five pixel-art arcade games for your study breaks, with Kip in every one.
 
 | Game | What you do |
 | --- | --- |
-| Coffee Drop | Drop and merge coffee, from a single bean up to the Golden Grad Cap. |
-| Espresso Cup Shuffle | Follow the Golden Bean as the cups shuffle, from 3 cups up to 6. |
-| Late to Lecture | An endless runner: hop textbooks and warning signs, duck paper planes. |
-| Lo-Fi Beat Tapper | Tap and hold falling notes in time with lo-fi chimes. |
-| Untangle Kip's Signal | Rotate tiles to power Kip back on before the clock runs out. |
+| Planet Jam | Drop planets into a jam jar. Two of the same become the next one up, from little Pluto to the Sun. |
+| Overdue | Stack late library books one tap at a time. What hangs over the edge is cut off. |
+| Late to Lecture | Run across the campus from dawn to night: jump the books and cones, duck the paper planes. |
+| Lo-Fi Beat Tapper | Catch records on the beat. They play the tune of the song. |
+| Untangle Kip's Signal | Turn a wall of old televisions until the picture runs from the dish to Kip. |
+
+Every game has its own title screen, options, music and best scores.
 
 ## Install
 
@@ -21,8 +23,8 @@ It needs PolyKit 3.1.0 or newer.
 
 - **On your break:** finish a Pomodoro focus session and press **Game**, right after the Pomodoro button at the top, or **Play Break Game** in the Pomodoro sheet or on the Pomodoro card on Today. Kip draws a game for the break, and the game gives Kip XP when it ends.
 - The games open only on a break you earned: there is no arcade page, Spotlight entry or shortcut for them.
-- The arcade opens full screen. Its **Full Screen** button switches to a window over PolyKit, and the arcade remembers your choice. **Esc** or **P** pauses.
-- Lo-Fi Beat Tapper opens at Kip level 4 and Untangle Kip's Signal at level 7. Pick the cabinet frame in Kip's **Customize** sheet, on the Studio tab (Mint Phosphor at level 10, Sunset Gold at 15, Starlight at 18). Kip looks the same in the games as on his desk.
+- The arcade opens full screen. **Options** and the pause screen switch between full screen and a window over PolyKit, and between music, effects only and no sound. The arcade remembers both. **Esc** or **P** pauses.
+- Lo-Fi Beat Tapper opens at Kip level 4 and Untangle Kip's Signal at level 7. Pick the cabinet frame in Kip's wardrobe, on the **Room** shelf (Mint Phosphor at level 10, Sunset Gold at 15, Starlight at 18). Kip looks the same in the games as on his desk.
 
 Best scores are kept for each difficulty, on your computer, with the addon. Removing the addon removes them and the XP its games gave Kip. The full-screen choice from the arcade that came with PolyKit 3.0.4 and older is carried over the first time; its scores and XP are not.
 
@@ -39,6 +41,10 @@ node ../polykit/ai-skill/skills/polykit-addon/scripts/pkaddon.js pack .
 ```
 
 `pack` writes `dist/kip-arcade-<version>.pkaddon`. To release, raise `version` in `addon.json` and push to `main`: the **Addons** workflow checks, tests and packs the addon, releases it as `kip-arcade-v<version>` with `kip-arcade.pkaddon`, and updates `addons.json`, which PolyKit reads. Never edit `addons.json` by hand.
+
+## Art and music
+
+The pictures are drawn with [claude-pxl](https://github.com/crsolver/claude-pxl) from the files in `.art/`, and the music is rendered with [music-skill](https://github.com/owoevan-dev/music-skill) from the scores in `.music/`. `handover.md` has the commands.
 
 ## License
 

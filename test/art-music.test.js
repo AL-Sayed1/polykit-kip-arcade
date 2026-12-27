@@ -1,25 +1,32 @@
-// Moved from PolyKit's own tests when the arcade became this addon: the art budget and sprite sheets,
-// and the generated Lo-Fi music.
+// The pictures, the recordings and the player that loops them.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const loadArcade = require('./load.js');
+const { audio, catalog, songs, lofiTapper } = require('./load.js')();
 
-const arcade = loadArcade();
 const ROOT = path.join(__dirname, '..');
-const PREFIX = 'polykit-addon://kip-arcade/';
-const seeded = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const TUNES = ['hall', ...catalog.GAMES.map((g) => g.id).filter((id) => id !== 'lofi_tapper')];
+const LAYERS = Object.keys(songs.LOFI_SONGS).flatMap((id) => ['base', 'lead', 'top'].map((p) => `${id}_${p}`));
 
 function readPng(rel) {
   const buf = fs.readFileSync(path.join(ROOT, rel));
   assert.equal(buf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${rel} is a PNG`);
   const chunks = [];
   for (let at = 8; at < buf.length; at += 12 + buf.readUInt32BE(at)) chunks.push(buf.toString('latin1', at + 4, at + 8));
-  return { size: buf.length, width: buf.readUInt32BE(16), height: buf.readUInt32BE(20), chunks };
+  return { size: buf.length, chunks };
 }
 
-test('art stays within 256 KB per PNG and carries no metadata chunks', () => {
+/** Sample rate and length of an Ogg Vorbis file, from its first page and its last. */
+function readOgg(rel) {
+  const buf = fs.readFileSync(path.join(ROOT, rel));
+  assert.equal(buf.toString('latin1', 0, 4), 'OggS', `${rel} is an Ogg file`);
+  const head = buf.indexOf('\x01vorbis', 0, 'latin1');
+  assert.ok(head > 0, `${rel} is Vorbis`);
+  return { size: buf.length, rate: buf.readUInt32LE(head + 12), samples: Number(buf.readBigUInt64LE(buf.lastIndexOf('OggS', buf.length, 'latin1') + 6)) };
+}
+
+test('every picture is under 256 KB and carries no metadata', () => {
   for (const dir of fs.readdirSync(path.join(ROOT, 'assets'))) {
     for (const name of fs.readdirSync(path.join(ROOT, 'assets', dir))) {
       const png = readPng(`assets/${dir}/${name}`);
@@ -29,49 +36,126 @@ test('art stays within 256 KB per PNG and carries no metadata chunks', () => {
   }
 });
 
-test('sprite sheets exist and divide evenly into their declared cells', () => {
-  const { ARCADE_ART } = globalThis.KipArcadeParts.art;
-  for (const [key, spec] of Object.entries(ARCADE_ART)) {
-    assert.ok(spec.src.startsWith(PREFIX), `${key} loads from the addon`);
-    const png = readPng(spec.src.slice(PREFIX.length));
-    const cellW = png.width / spec.cols;
-    const cellH = png.height / spec.rows;
-    assert.ok(Number.isInteger(cellW) && Number.isInteger(cellH), `${key} cells are whole pixels`);
-    assert.ok(Math.abs(cellW / cellH - spec.w / spec.h) < 0.01, `${key} cell aspect`);
-    assert.ok(cellW >= spec.w * 2, `${key} is at least 2x`);
-  }
-});
-
-test('Lo-Fi music differs between rounds, changes by section and keeps playing', () => {
-  const songs = Array.from({ length: 20 }, (_, i) => arcade.createLofiSong(seeded(i * 131 + 7)));
-  const render = (song, bars) => bars.map((b) => JSON.stringify(arcade.composeLofiBar(song, b))).join();
-  assert.equal(new Set(songs.map((s) => render(s, [0, 1, 2, 3]))).size, songs.length);
-  for (const song of songs.slice(0, 5)) {
-    assert.notEqual(render(song, [2, 3]), render(song, [10, 11]));
-    for (let bar = 0; bar < 40; bar++) {
-      const events = arcade.composeLofiBar(song, bar);
-      for (const voice of ['pad', 'bass', 'kick']) assert.ok(events.some((e) => e.voice === voice), `bar ${bar} has no ${voice}`);
-      assert.ok(events.every((e) => e.at >= 0 && e.at < 4 && (e.midi === undefined || (e.midi > 25 && e.midi < 100))));
+test('every tune is here, and nothing else; the layers of a song are as long as its bars', () => {
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'music')).sort(), [...TUNES, ...LAYERS].map((n) => `${n}.ogg`).sort());
+  for (const name of [...TUNES, ...LAYERS]) assert.ok(readOgg(`music/${name}.ogg`).size < 1.5 * 1024 * 1024, `${name} is too large`);
+  for (const [id, song] of Object.entries(songs.LOFI_SONGS)) {
+    for (const p of ['base', 'lead', 'top']) {
+      const { rate, samples } = readOgg(`music/${id}_${p}.ogg`);
+      assert.equal(samples, Math.round((song.lead.length * 4 * song.beatMs * rate) / 1000), `${id}_${p}`);
     }
   }
 });
 
-test('Lo-Fi music schedules ahead, falls silent on pause and stays stopped', () => {
-  let started = 0;
-  let stopped = 0;
-  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
-  const node = () => ({ gain: param(), frequency: param(), connect() {}, disconnect() {}, start: () => { started += 1; }, stop: () => { stopped += 1; } });
-  const context = { currentTime: 0, sampleRate: 8000, state: 'running', destination: {}, createGain: node, createBiquadFilter: node, createOscillator: node, createBufferSource: node, createBuffer: () => ({ getChannelData: () => new Float32Array(10) }) };
-  const music = arcade.createLofiMusic({ context, song: arcade.createLofiSong(seeded(3)), beatMs: 650, offsetMs: 1300 });
-  for (let ms = 0; ms < 12000; ms += 100) music.update(ms);
-  assert.ok(started > 60, `only ${started} sounds`);
-  music.pause();
-  assert.ok(stopped > started, 'pause stops what is still ringing');
-  const atPause = started;
-  for (let ms = 12000; ms < 15000; ms += 100) music.update(ms);
-  assert.ok(started > atPause, 'resumes after pause');
-  music.stop();
-  const atStop = started;
-  music.update(20000);
-  assert.equal(started, atStop);
+test('the main process hands over recordings by name, and nothing outside music/', async () => {
+  const handlers = {};
+  require('../main.js').activate({ dir: ROOT, ipc: { handle: (name, fn) => { handlers[name] = fn; } }, store: {} });
+  const text = await handlers['music:track']('hall');
+  assert.equal(Buffer.from(text, 'base64').toString('latin1', 0, 4), 'OggS');
+  for (const bad of ['../addon', 'hall.ogg', '', 'a/b', 'HALL', null, 7, 'nothing_like_it']) await assert.rejects(handlers['music:track'](bad), undefined, String(bad));
+});
+
+/** A stand-in for Web Audio with a clock the test moves. */
+function fakeAudio() {
+  const started = [];
+  const param = (value = 0) => ({ value, setValueAtTime(v) { this.value = v; }, linearRampToValueAtTime(v) { this.value = v; }, exponentialRampToValueAtTime(v) { this.value = v; }, setTargetAtTime(v) { this.value = v; }, cancelScheduledValues() {} });
+  class Ctx {
+    constructor() { Object.assign(this, { currentTime: 0, sampleRate: 48000, state: 'running', destination: {} }); Ctx.last = this; }
+    createGain() { return { gain: param(1), connect() {} }; }
+    createOscillator() { return { frequency: param(), connect() {}, start() {}, stop() {} }; }
+    createBufferSource() { const s = { playbackRate: param(1), loop: false, on: false, connect(to) { s.to = to; }, start(when, from = 0) { Object.assign(s, { on: true, when, from }); started.push(s); }, stop() { s.on = false; } }; return s; }
+    async decodeAudioData(bytes) { return { duration: 83.2, name: Buffer.from(bytes).toString() }; }
+    getOutputTimestamp() { return { contextTime: this.currentTime, performanceTime: performance.now() }; }
+    close() {}
+  }
+  return { Ctx, started, playing: () => started.filter((s) => s.on).map((s) => s.buffer.name) };
+}
+const later = () => new Promise((done) => { setTimeout(done, 5); });
+
+test('one tune at a time loops, changes with the screen and stops when music is off', async () => {
+  const { Ctx, playing, started } = fakeAudio();
+  globalThis.AudioContext = Ctx;
+  try {
+    const asked = [];
+    const sound = audio.createArcadeAudio({ load: async (name) => { asked.push(name); return Buffer.from(name).toString('base64'); } });
+    sound.music('hall');
+    sound.music('overdue');
+    await later();
+    assert.deepEqual(playing(), ['overdue'], 'a tune that was passed over never starts');
+    assert.equal(started[0].loop, true);
+    sound.music('overdue', 0.6);
+    assert.equal(started.length, 1, 'the same tune plays on, quieter');
+    sound.setSound('effects');
+    assert.deepEqual(playing(), []);
+    sound.music('hall');
+    await later();
+    assert.deepEqual(playing(), []);
+    sound.setSound('all');
+    sound.music('hall');
+    await later();
+    assert.deepEqual(playing(), ['hall']);
+    assert.deepEqual(asked, ['hall', 'overdue'], 'each recording is fetched once');
+    sound.close();
+  } finally {
+    delete globalThis.AudioContext;
+  }
+});
+
+test('a Lo-Fi song keeps its three layers in step, tells its place, and a miss silences only the tune', async () => {
+  const { Ctx, started } = fakeAudio();
+  globalThis.AudioContext = Ctx;
+  try {
+    const sound = audio.createArcadeAudio({ load: async (name) => Buffer.from(name).toString('base64') });
+    const song = sound.song('rain');
+    assert.equal(song.loaded, false);
+    await later();
+    assert.equal(song.loaded, true);
+    song.play(-1000);
+    const [base, lead, top] = started;
+    assert.ok(started.length === 3 && started.every((s) => s.when === base.when && s.from === 0 && s.loop));
+    assert.ok(Math.abs(base.when - 1.03) < 1e-9, 'it waits for the lead-in');
+    Ctx.last.currentTime = 3.03;
+    assert.ok(Math.abs(song.position() - 2000) < 5);
+    song.rate(1.25);
+    Ctx.last.currentTime = 7.03;
+    assert.ok(Math.abs(song.position() - 7000) < 8, 'and keeps its place when it speeds up');
+    const on = base.to.gain.value;
+    assert.ok(on > 0);
+    song.lead(false);
+    assert.deepEqual([base, lead, top].map((s) => s.to.gain.value), [on, 0, 0]);
+    song.lead(true);
+    song.top(true);
+    assert.deepEqual([base, lead, top].map((s) => s.to.gain.value), [on, on, on]);
+    song.stop();
+    assert.equal(song.playing, false);
+  } finally {
+    delete globalThis.AudioContext;
+  }
+});
+
+test('Lo-Fi Beat Tapper can be played without a sound: every record caught gives its points', () => {
+  const chartless = { feel() {}, hop() {}, say() {}, costume() {} };
+  const quiet = new Proxy({}, { get: (_, k) => (k === 'getSound' ? () => 'off' : k === 'song' ? () => null : () => {}) });
+  const fx = { burst() {}, word() {}, shake() {}, flash() {} };
+  const { create } = require('../arcade/registry.js').getGameModule('lofi_tapper');
+  let score = 0;
+  let end = null;
+  const game = create({ screen: { W: 480, H: 270 }, actor: chartless, audio: quiet, prefs: { difficulty: 'normal' }, fx, onScore: (s) => { score = s; }, onFinish: (s, o) => { end = { s, ...o }; }, rng: () => 0.3 });
+  const caught = new Set();
+  for (let t = 0; t < 60000 && !end; t += 8) {
+    game.update(8);
+    for (const n of game.chart.notes) {
+      if (caught.has(n.id) || n.hitMs > game.state.songMs) continue;
+      caught.add(n.id);
+      game.press(n.lane, 0);
+      if (!n.holdMs) game.letGo(n.lane);
+    }
+    for (const n of game.chart.notes) if (n.holdMs && !n.holding && caught.has(n.id)) game.letGo(n.lane);
+  }
+  assert.ok(end, 'a single ends by itself');
+  assert.equal(game.state.count.miss, 0);
+  assert.equal(game.state.count.perfect, game.chart.notes.length);
+  assert.equal(end.title, 'Encore!');
+  assert.ok(score > game.chart.notes.length * 300 * 0.8, 'the streak multiplies it');
+  assert.equal(lofiTapper.multiplier(game.state.combo), 4);
 });

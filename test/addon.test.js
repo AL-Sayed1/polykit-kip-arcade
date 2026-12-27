@@ -43,12 +43,15 @@ test('a finished focus session offers Play Break Game, in Pomodoro mode, and the
     await h.finishFocus();
     assert.equal(game().hidden, false, 'Game shows next to the Pomodoro button in the break');
     const drawn = h.app.api.storage.get('breakGame');
-    assert.ok(['coffee_drop', 'cup_shuffle', 'late_lecture'].includes(drawn), `only unlocked games are drawn (${drawn})`);
+    assert.ok(['late_lecture', 'overdue', 'planet_jam'].includes(drawn), `only unlocked games are drawn (${drawn})`);
     await h.runPomodoroAction('play');
     assert.ok(h.app.stage && !h.app.stage.closed);
     assert.match(h.app.stage.element.textContent, /POMODORO BREAK REWARD/);
     assert.equal(h.app.api.storage.get('breakGame'), drawn, 'no re-roll in the same break');
     await h.endBreak();
+    const said = h.app.stage.element.textContent;
+    assert.ok(require('./load.js')().catalog.BREAK_OVER_QUIPS[drawn].some((line) => said.includes(line)), 'Kip says the break is over, in the words of that game');
+    assert.match(said, /Keep Playing[\s\S]*Back to Study/);
     assert.equal(h.app.api.storage.get('breakGame'), null);
     assert.equal(game().hidden, true, 'Game leaves the top bar when the break ends');
   } finally {
@@ -75,7 +78,7 @@ test('games wait for Kip levels 4 and 7, which are on his roadmap', async () => 
   try {
     cheat(low).action();
     await low.settle();
-    assert.deepEqual(picks(low.app.stage), ['coffee_drop', 'cup_shuffle', 'late_lecture']);
+    assert.deepEqual(picks(low.app.stage), ['late_lecture', 'overdue', 'planet_jam']);
     assert.match(low.app.stage.element.textContent, /Unlocks at Kip Lv 4/);
     assert.deepEqual(Array.from(low.app.kipUnlocks, (u) => [u.id, u.level]), [['lofi-tapper', 4], ['signal-untangle', 7], ['phosphor-mint', 10], ['sunset-gold', 15], ['starlight', 18]]);
   } finally {
@@ -85,7 +88,7 @@ test('games wait for Kip levels 4 and 7, which are on his roadmap', async () => 
   try {
     cheat(high).action();
     await high.settle();
-    assert.deepEqual(picks(high.app.stage), ['coffee_drop', 'cup_shuffle', 'late_lecture', 'lofi_tapper', 'signal_untangle']);
+    assert.deepEqual(picks(high.app.stage), ['late_lecture', 'lofi_tapper', 'overdue', 'planet_jam', 'signal_untangle']);
   } finally {
     await high.close();
   }
@@ -125,7 +128,7 @@ test('full-screen choice from an older PolyKit is carried over once', async () =
 test('Spotlight offers the games only for the cheat code typed in full', async () => {
   const h = await loadAddon(DIR, { quiet: true, kipLevel: 20 });
   try {
-    for (const q of ['arcade', "kip's break arcade", 'free play', 'game', 'games', 'play', 'coffee drop', 'cup shuffle', 'late to lecture', 'lofi', 'signal', 'break', 'practice', 'cheat', 'secret']) {
+    for (const q of ['arcade', "kip's break arcade", 'free play', 'game', 'games', 'play', 'planet jam', 'overdue', 'late to lecture', 'lofi', 'signal', 'break', 'practice', 'cheat', 'secret']) {
       assert.deepEqual(ask(h, q), [], `nothing for "${q}"`);
     }
     for (let n = 1; n < SECRET.length; n += 1) assert.deepEqual(ask(h, SECRET.slice(0, n)), [], 'never for part of the cheat code');
@@ -136,7 +139,7 @@ test('Spotlight offers the games only for the cheat code typed in full', async (
     assert.equal(found[0].label, `Secret Cheat Unlocked (${SECRET.toUpperCase()})`);
     found[0].action();
     await h.settle();
-    assert.match(h.app.stage.element.textContent, new RegExp(`SECRET CHEAT UNLOCKED \\(${SECRET.toUpperCase()}\\)`));
+    assert.match(h.app.stage.element.textContent, new RegExp(`SECRET CHEAT UNLOCKED: ${SECRET.toUpperCase()}`));
     assert.equal(JSON.parse(fs.readFileSync(path.join(DIR, 'addon.json'), 'utf8')).shortcuts, undefined, 'no keyboard shortcut opens the arcade');
   } finally {
     await h.close();

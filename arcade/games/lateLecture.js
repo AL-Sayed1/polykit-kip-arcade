@@ -1,13 +1,17 @@
-// Kip Break Arcade: Late to Lecture (endless runner).
-// Classic <script>, loaded in order by addon.json; each part also exports itself in Node for the tests.
+// Kip Break Arcade: Late to Lecture. An endless run across campus with the feel of Chrome's offline Dino, sheets of
+// notes to pick up, points for close calls, and a lecture that keeps moving to another room. The rules (createLateRun)
+// know nothing of the screen.
 (function (root) {
   'use strict';
   const inNode = typeof module !== 'undefined' && Boolean(module.exports);
   const parts = (root.KipArcadeParts = root.KipArcadeParts || {});
-  const { GAME_CONFIGS, GAME_QUIPS, LATE_LECTURE_BOUNDS, normalizeDifficulty } = parts.catalog;
+  const { GAME_QUIPS, normalizeDifficulty } = parts.catalog;
   const { registerGame } = parts.registry;
-  const { drawMiniKipCanvas, drawDuckingKipCanvas } = parts.kipSprites;
-  const { drawArt } = parts.art;
+  const { still, pickOne } = parts.kipPixel;
+  const { pic } = parts.images;
+  const { drawMini } = parts.miniKip;
+  const { draw, width } = parts.text;
+  const { pool } = parts.fx;
 
   // =========================================================================
   // TUNING: Chrome's offline Dino runner, in its own 600-unit-wide world at 60 fps.
@@ -38,9 +42,12 @@
     MAX_GROUP: 3,
     MAX_DUPLICATION: 2,
     SCORE_COEFFICIENT: 0.025,
-    NIGHT_EVERY: 700,
-    NIGHT_FRAMES: 720,
     JUMP_BUFFER_FRAMES: 6,
+    NOTE_POINTS: 5,
+    CLOSE_POINTS: 5,
+    CLOSE_CALL: 10, // units between Kip and what he passed
+    ROOM_EVERY: 150, // points between one room and the next
+    SKY_EVERY: 300, // points between one time of day and the next
   });
 
   // Kip's sprite box and hitboxes (world units, measured from the sprite's left edge and the ground).
@@ -164,280 +171,267 @@
     );
   }
 
-  function mountLateLecture({
-    stageEl,
-    prefs = {},
-    onScore,
-    onQuip,
-    onFinish,
-    audio,
-    registerCleanup,
-    registerPauseHandler,
-  }) {
-    const diff = normalizeDifficulty(prefs.difficulty);
-    const backdrop = prefs.backdrop || 'sunset';
-    const allowShields = prefs.shields === 'on';
-    const pace = LATE_TUNING.speeds[diff];
-    const { W, H, GROUND_Y } = LATE_LECTURE_BOUNDS;
-    // The canvas shows exactly the Dino's 600 units across, so reaction time matches at every speed.
-    const scale = W / LATE_TUNING.WORLD_W;
-    const ground = GROUND_Y / scale;
-
-    stageEl.innerHTML = `<canvas class="kip-arcade-crt-canvas is-wide-runner" width="${W}" height="${H}" id="kip-arcade-runner-canvas"></canvas>`;
-    const canvas = stageEl.querySelector('#kip-arcade-runner-canvas');
-    const ctx = canvas.getContext('2d');
-
+  /**
+   * One run, a 60 fps frame at a time. step(input) returns what happened in it: any of { jump, land, note, close, room,
+   * saved, crash }. `width` is how much of the campus shows, in units.
+   */
+  function createLateRun({ difficulty = 'normal', rng = Math.random, spare = false, width: seen = LATE_TUNING.WORLD_W } = {}) {
+    const pace = LATE_TUNING.speeds[difficulty] || LATE_TUNING.speeds.normal;
     const kip = createLateKip();
-    const input = { jumpPressed: false, jumpReleased: false, down: false };
-    const obstacles = [];
     const history = [];
-    let speed = pace.start;
-    let distance = 0;
-    let scroll = 0;
-    let score = 0;
-    let frames = 0;
-    let milestone = 0;
-    let flashFrames = 0;
-    let nightFrames = 0;
-    let nightMark = 0;
-    let shield = false;
-    let shieldAt = 1100;
-    let shieldPickup = null;
-    let invuln = 0;
-    let kipFace = '>_';
-    let paused = false;
-    let gameOver = false;
-    let rafId = null;
-    let lastNow = performance.now();
-    let accumulator = 0;
+    const run = { kip, obstacles: [], notes: [], signs: [], speed: pace.start, distance: 0, frames: 0, extra: 0, got: 0, close: 0, room: 101, spare, safe: 0, over: false, wasRise: 0 };
+    const metres = () => Math.round(Math.ceil(run.distance) * LATE_TUNING.SCORE_COEFFICIENT);
+    let nextRoom = LATE_TUNING.ROOM_EVERY;
 
-    function pressJump() {
-      if (gameOver || paused) return;
-      input.jumpPressed = true;
-    }
-    function releaseJump() {
-      input.jumpReleased = true;
-    }
-
-    const isJumpKey = (e) => e.key === ' ' || e.key === 'ArrowUp' || e.key.toLowerCase() === 'w';
-    const isDownKey = (e) => e.key === 'ArrowDown' || e.key.toLowerCase() === 's';
-    const onKeyDown = (e) => {
-      if (paused) return;
-      if (isJumpKey(e)) {
-        e.preventDefault();
-        if (!e.repeat) pressJump();
-      } else if (isDownKey(e)) {
-        e.preventDefault();
-        input.down = true;
+    /** A row of notes on the ground between two obstacles, or an arc over one. */
+    function layNotes(ob) {
+      const roll = rng();
+      if (ob.type !== 'flyer' && roll < 0.4) {
+        const mid = ob.x + ob.width / 2;
+        for (let i = -2; i <= 2; i += 1) run.notes.push({ x: mid + i * run.speed * 4.6, rise: 100 - i * i * 8, phase: i });
+      } else if (roll > 0.66 && ob.gapAfter > 240) {
+        const from = ob.x + ob.width + ob.gapAfter * 0.42;
+        for (let i = 0; i < 4; i += 1) run.notes.push({ x: from + i * 24, rise: 22, phase: i });
       }
-    };
-    const onKeyUp = (e) => {
-      if (isJumpKey(e)) releaseJump();
-      else if (isDownKey(e)) input.down = false;
-    };
-    const onCanvasPointerDown = (e) => {
-      if (e.button && e.button !== 0) return;
-      e.preventDefault();
-      pressJump();
-    };
+    }
 
-    canvas.addEventListener('pointerdown', onCanvasPointerDown);
-    window.addEventListener('pointerup', releaseJump);
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-
-    function spawnObstacle() {
-      const item = generateLateLecturePattern({ speed, history }).items[0];
+    function spawn() {
+      const item = generateLateLecturePattern({ speed: run.speed, history, rng }).items[0];
       history.unshift(item.type);
       history.length = Math.min(history.length, LATE_TUNING.MAX_DUPLICATION);
-      obstacles.push({ ...item, x: LATE_TUNING.WORLD_W + item.width, followed: false });
+      const ob = { ...item, x: seen + item.width, followed: false, gap: Infinity, look: Math.floor(rng() * 3), id: run.frames };
+      run.obstacles.push(ob);
+      layNotes(ob);
     }
 
-    function stepFrame() {
-      frames += 1;
-      if (stepLateKip(kip, input, speed)) audio.jump();
-      input.jumpPressed = false;
-      input.jumpReleased = false;
+    function clearance(ob) {
+      const hit = kip.ducking ? KIP_HIT.duck : KIP_HIT.run;
+      const box = lateObstacleHitbox(ob);
+      if (KIP_BOX.x + hit.left >= box.right || KIP_BOX.x + hit.right <= box.left) return Infinity;
+      return Math.max(kip.rise + hit.bottom - box.top, box.bottom - (kip.rise + hit.top));
+    }
 
-      distance += speed;
-      scroll += speed;
-      if (speed < pace.max) speed = Math.min(pace.max, speed + pace.accel);
-      score = Math.round(Math.ceil(distance) * LATE_TUNING.SCORE_COEFFICIENT);
-      if (frames % 4 === 0) onScore(score);
+    function step(input = {}) {
+      const out = {};
+      if (run.over) return out;
+      run.frames += 1;
+      run.wasRise = kip.rise;
+      const flying = kip.jumping;
+      if (stepLateKip(kip, input, run.speed)) out.jump = true;
+      if (flying && !kip.jumping) out.land = true;
+      run.distance += run.speed;
+      if (run.speed < pace.max) run.speed = Math.min(pace.max, run.speed + pace.accel);
+      if (run.safe > 0) run.safe -= 1;
 
-      const hundred = Math.floor(score / 100);
-      if (hundred > milestone) {
-        milestone = hundred;
-        flashFrames = 90;
-        audio.coin();
-        const pool = GAME_QUIPS.late_lecture.milestone;
-        onQuip(pool[Math.floor(Math.random() * pool.length)]);
+      if (metres() >= nextRoom) {
+        nextRoom += LATE_TUNING.ROOM_EVERY;
+        run.room = (1 + Math.floor(rng() * 6)) * 100 + 1 + Math.floor(rng() * 28);
+        run.signs.push({ x: seen + 60, room: run.room, seen: false });
       }
-      const night = Math.floor(score / LATE_TUNING.NIGHT_EVERY);
-      if (night > nightMark) {
-        nightMark = night;
-        nightFrames = LATE_TUNING.NIGHT_FRAMES;
+      if (run.frames > LATE_TUNING.CLEAR_FRAMES) {
+        const last = run.obstacles.at(-1);
+        if (!last) spawn();
+        else if (!last.followed && last.x + last.width > 0 && last.x + last.width + last.gapAfter < seen) { last.followed = true; spawn(); }
       }
-      if (nightFrames > 0) nightFrames -= 1;
-      if (flashFrames > 0) flashFrames -= 1;
-      if (invuln > 0) invuln -= 1;
-
-      if (frames > LATE_TUNING.CLEAR_FRAMES) {
-        const last = obstacles[obstacles.length - 1];
-        if (!last) spawnObstacle();
-        else if (!last.followed && last.x + last.width > 0 && last.x + last.width + last.gapAfter < LATE_TUNING.WORLD_W) {
-          last.followed = true;
-          spawnObstacle();
+      for (const s of run.signs) { s.x -= run.speed; if (!s.seen && s.x < seen * 0.7) { s.seen = true; out.room = s.room; } }
+      for (const n of run.notes) {
+        n.x -= run.speed;
+        if (n.x > KIP_BOX.x - 8 && n.x < KIP_BOX.x + KIP_BOX.w + 8 && n.rise > kip.rise - 4 && n.rise < kip.rise + (kip.ducking ? 34 : 56)) { n.taken = true; run.got += 1; run.extra += LATE_TUNING.NOTE_POINTS; out.note = n; }
+      }
+      for (const ob of run.obstacles) {
+        ob.x -= run.speed + ob.speedOffset;
+        if (run.safe <= 0 && lateKipHits(kip, ob)) {
+          if (run.spare) { run.spare = false; run.safe = 50; ob.hit = true; out.saved = ob; } else { run.over = true; out.crash = ob; return out; }
+        }
+        if (!ob.passed) {
+          ob.gap = Math.min(ob.gap, clearance(ob));
+          if (ob.x + ob.width < KIP_BOX.x) { ob.passed = true; if (!ob.hit && ob.gap < LATE_TUNING.CLOSE_CALL) { run.close += 1; run.extra += LATE_TUNING.CLOSE_POINTS; out.close = ob; } }
         }
       }
+      run.obstacles = run.obstacles.filter((ob) => ob.x + ob.width > -60);
+      run.notes = run.notes.filter((n) => !n.taken && n.x > -30);
+      run.signs = run.signs.filter((s) => s.x > -160);
+      return out;
+    }
 
-      if (allowShields && !shield && !shieldPickup && score >= shieldAt) {
-        shieldPickup = { x: LATE_TUNING.WORLD_W + 20, rise: 66 };
-        shieldAt = score + 900;
+    return Object.assign(run, { step, metres, score: () => metres() + run.extra });
+  }
+
+  // ---------------------------------------------------------------- the game
+  const COLORS = { text: '#fff6e0', hot: '#ffd36b', dim: '#ffc9a0', edge: '#0a0716', bar: '#872f93' };
+  const K = 0.8; // pixels to a unit
+  const GROUND = 214; // on the 480 x 270 view
+  const SKIES = ['sunset', 'night', 'dawn'];
+  const START = { sunset: 0, midnight: 1, dawn: 2 };
+  const CELLS = { books: 0, tall_stack: 3, warn_sign: 4, paper_plane: 6 }; // in assets/lecture/things.png, 44 px each
+  const strips = (time) => ['sky', 'far', 'campus', 'near', 'path'].map((part) => `lecture/${part}_${time}`);
+
+  function create({ screen, actor, audio, prefs = {}, fx, look, onScore, onFinish, best = 0, rng = Math.random }) {
+    const base = () => screen.H - 270;
+    const run = createLateRun({ difficulty: normalizeDifficulty(prefs.difficulty), rng, spare: prefs.shields === 'on', width: screen.W / K });
+    const input = { jumpPressed: false, jumpReleased: false, down: false };
+    const first = START[prefs.backdrop] ?? 0;
+    let acc = 0;
+    let now = 0;
+    let face = 'open';
+    let faceUntil = 0;
+    let beaten = false;
+    let shown = 0;
+    let hundred = 0;
+    let quietUntil = 0;
+    let crash = 0;
+    const pull = (f, ms) => { face = f; faceUntil = now + ms; };
+    const speak = (line, ms = 2600) => { if (now > quietUntil) { actor.say(line, ms); quietUntil = now + ms + 5000; } };
+    const kipX = () => (KIP_BOX.x + KIP_BOX.w / 2) * K;
+    const y = (rise) => base() + GROUND - rise * K;
+
+    function tell(out) {
+      if (out.jump) audio.jump();
+      if (out.land) { audio.step(1); fx.burst(kipX(), y(0) - 1, 4, { colors: [COLORS.dim, '#7d4a74'], speed: 34, up: 14, gravity: 120, life: 260 }); }
+      if (out.note) { audio.collect(run.got); fx.burst(out.note.x * K, y(out.note.rise), 6, { colors: ['#fff6e0', '#ffd36b'], speed: 50, life: 300 }); }
+      if (out.close) { audio.coin(); pull('squeeze', 420); fx.word(kipX() + 22, y(run.kip.rise) - 44, 'CLOSE! +5', { color: '#ffd36b', edge: COLORS.edge }); }
+      if (out.room) {
+        audio.bell();
+        fx.word(screen.W / 2, base() + 78, `LECTURE MOVED TO ROOM ${out.room}`, { color: '#ffd36b', edge: COLORS.edge, life: 2400, rise: 6 });
+        speak(pickOne(GAME_QUIPS.late_lecture.milestone));
       }
-      if (shieldPickup) {
-        shieldPickup.x -= speed;
-        const dx = shieldPickup.x - (KIP_BOX.x + KIP_BOX.w / 2);
-        const dy = shieldPickup.rise - (kip.rise + KIP_BOX.h / 2);
-        if (dx * dx + dy * dy < 28 * 28) {
-          shield = true;
-          shieldPickup = null;
-          audio.shield();
-          onQuip('Espresso Shield ready: it absorbs one hit!');
-        } else if (shieldPickup.x < -24) {
-          shieldPickup = null;
-        }
-      }
-
-      kipFace = kip.jumping ? 'O_O' : speed > 11 ? '>_<' : '>_';
-
-      for (let i = obstacles.length - 1; i >= 0; i--) {
-        const ob = obstacles[i];
-        ob.x -= speed + ob.speedOffset;
-        if (invuln <= 0 && lateKipHits(kip, ob)) {
-          if (shield) {
-            shield = false;
-            invuln = 40;
-            audio.miss();
-          } else {
-            gameOver = true;
-            kipFace = 'X_X';
-            onScore(score);
-            audio.lose();
-            onFinish(score);
-            return;
-          }
-        }
-        if (ob.x + ob.width < -20) obstacles.splice(i, 1);
+      if (out.saved) { audio.miss(); fx.shake(3); fx.flash('#3aa39a', 160, 0.3); fx.word(kipX() + 20, y(run.kip.rise) - 48, 'SAVED BY THE COFFEE', { color: '#8fe0d0', edge: COLORS.edge }); pull('wow', 800); }
+      if (out.crash) {
+        crash = 1;
+        audio.lose();
+        fx.shake(5);
+        fx.flash('#fff6e0', 120, 0.5);
+        fx.burst(kipX() + 12, y(run.kip.rise) - 18, 22, { colors: ['#fff6e0', '#ffd36b', '#d8434a', '#7cc0f5'], speed: 120, up: 50, size: 2, life: 800 });
+        const score = run.score();
+        onScore(score);
+        onFinish(score, { title: score >= 600 ? 'So very nearly' : 'Tripped at nine', happy: score >= 400, rows: [['Metres run', run.metres()], ['Notes picked up', run.got], ['Close calls', run.close], ['The lecture is in', `Room ${run.room}`]] });
       }
     }
 
-    const SKIES = {
-      sunset: { top: '#2B1A12', bot: '#120C08' },
-      midnight: { top: '#101A2C', bot: '#0A0F18' },
-      dawn: { top: '#3A2028', bot: '#160C10' },
-    };
+    /** One strip, drawn as often as it takes to fill the screen. */
+    function strip(g, name, off, top) {
+      const p = pic(name);
+      if (!p) return;
+      for (let x = -(Math.round(off) % 640); x < screen.W; x += 640) g.img(p, x, top);
+    }
+    function campus(g, time, scroll) {
+      const b = base();
+      const [sky, far, buildings, near, path] = strips(time);
+      g.img(pic(sky), Math.round((screen.W - 640) / 2), screen.H - 360);
+      strip(g, far, scroll * 0.08, b + 66);
+      strip(g, buildings, scroll * 0.3, b + 64);
+      strip(g, near, scroll * 0.72, b + 140);
+      strip(g, path, scroll, b + GROUND);
+    }
 
-    function drawObstacle(ob) {
-      const y = ground - ob.base - ob.height;
+    function drawSign(g, x, room) {
+      const [w, top] = [92, y(0) - 74];
+      for (const q of [x + 12, x + w - 16]) { g.rect(q, top + 20, 5, 54, '#0a0716'); g.rect(q + 1, top + 20, 2, 53, '#8f5a3c'); }
+      g.rr(x, top, w, 36, 3, '#0a0716'); g.rr(x + 1, top + 1, w - 2, 34, 2, '#235c3c'); g.rect(x + 4, top + 4, w - 8, 28, '#16402b'); g.hline(x + 3, top + 1, w - 6, '#3f9a5b');
+      draw(g, x + w / 2, top + 8, 'LECTURE NOW IN', { size: 's', color: '#9be07c', align: 'c' });
+      draw(g, x + w / 2, top + 17, `ROOM ${room}`, { color: '#fff6e0', align: 'c' });
+    }
+
+    function drawObstacle(g, ob, shift) {
+      const sheet = pic('lecture/things');
+      if (!sheet) return;
+      const x = (ob.x + shift) * K;
+      const cell = (i, mid, top) => g.x.drawImage(sheet, i * 44, 0, 44, 44, Math.round(mid) - 22, Math.round(top), 44, 44);
       if (ob.type === 'flyer') {
-        drawArt(ctx, 'obstacles', 3 + (Math.floor(frames / 10) % 2), ob.x - 1, y - 11, 48, 52);
+        const flap = Math.floor(now / 110) % 2;
+        const mid = x + (ob.width * K) / 2;
+        g.x.globalAlpha = 0.3; g.rr(Math.round(mid) - 12, y(0) + 5, 24, 3, 1, '#0a0716'); g.x.globalAlpha = 1;
+        cell((ob.look === 2 ? 6 : 8) + flap, mid, y(ob.base + 20) - 26);
         return;
       }
-      const spec = OBSTACLE_TYPES[ob.kind];
-      const cell = ob.kind === 'warn_sign' ? 2 : ob.type === 'large' ? 1 : 0;
-      for (let n = 0; n < ob.size; n++) {
-        drawArt(ctx, 'obstacles', cell, ob.x + n * spec.w - (48 - spec.w) / 2, y - (51 - spec.h), 48, 52);
-      }
+      const each = OBSTACLE_TYPES[ob.kind].w * K;
+      const kind = ob.type === 'small' ? ob.look : ob.kind === 'tall_stack' ? (ob.look === 1 ? 5 : 3) : 4;
+      g.x.globalAlpha = 0.35; g.rr(Math.round(x) - 1, y(0) + 2, Math.round(ob.width * K) + 4, 4, 2, '#0a0716'); g.x.globalAlpha = 1;
+      for (let i = 0; i < ob.size; i += 1) cell(kind, x + each * (i + 0.5), y(0) - 41);
     }
 
-    function render() {
-      const sky = nightFrames > 0 ? SKIES.midnight : SKIES[backdrop] || SKIES.sunset;
-      const worldH = H / scale;
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      const grad = ctx.createLinearGradient(0, 0, 0, worldH);
-      grad.addColorStop(0, sky.top);
-      grad.addColorStop(1, sky.bot);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, LATE_TUNING.WORLD_W, worldH);
-
-      if (backdrop === 'midnight' || nightFrames > 0) {
-        ctx.fillStyle = 'rgba(255, 232, 180, 0.7)';
-        for (let i = 0; i < 18; i++) ctx.fillRect((i * 47 + 23) % 600, 10 + ((i * 31) % 78), 1.6, 1.6);
-      }
-
-      const drift = (scroll * 0.2) % 660;
-      // Held back so obstacles stay the highest-contrast thing on screen.
-      ctx.globalAlpha = backdrop === 'midnight' || nightFrames > 0 ? 0.38 : 0.5;
-      drawArt(ctx, 'skyline', 0, -drift, ground - 92, 660, 92);
-      drawArt(ctx, 'skyline', 0, 660 - drift, ground - 92, 660, 92);
-      ctx.globalAlpha = 1;
-
-      ctx.fillStyle = '#E09132';
-      ctx.fillRect(0, ground, LATE_TUNING.WORLD_W, 1.4);
-      ctx.fillStyle = 'rgba(224, 145, 50, 0.4)';
-      for (let i = 0; i < 16; i++) {
-        const tx = (((i * 43 - scroll) % 660) + 660) % 660 - 30;
-        ctx.fillRect(tx, ground + 5 + (i % 3) * 5, 6 + (i % 4) * 3, 1.4);
-      }
-
-      for (const ob of obstacles) drawObstacle(ob);
-
-      if (shieldPickup) {
-        drawArt(ctx, 'obstacles', 5, shieldPickup.x - 24, ground - shieldPickup.rise - 40, 48, 52);
-      }
-
-      // Shell plus legs fill the 47-unit Dino box; the crouch has its own art to slip under planes.
-      const pose = kip.jumping || gameOver ? 'jump' : `run${(Math.floor(frames / 5) % 4) + 1}`;
-      if (invuln <= 0 || Math.floor(frames / 4) % 2 === 0) {
-        if (kip.ducking) drawDuckingKipCanvas(ctx, KIP_BOX.x, ground - kip.rise, { frame: gameOver ? 0 : Math.floor(frames / 6), hurt: gameOver, shield });
-        else drawMiniKipCanvas(ctx, KIP_BOX.x, ground - kip.rise - 47, 45.6, 35.4, kipFace, 0, shield, { pose });
-      }
-
-      ctx.fillStyle = '#F6F1EA';
-      ctx.font = '700 11px "JetBrains Mono", monospace';
-      ctx.textAlign = 'right';
-      if (flashFrames <= 0 || Math.floor(flashFrames / 15) % 2 === 0) {
-        const shown = flashFrames > 0 ? milestone * 100 : score;
-        ctx.fillText(String(shown).padStart(5, '0'), LATE_TUNING.WORLD_W - 10, 16);
-      }
-      if (frames < LATE_TUNING.CLEAR_FRAMES && !gameOver) {
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#FFBE55';
-        ctx.fillText('SPACE TO JUMP (HOLD FOR HEIGHT) · DOWN TO DUCK', LATE_TUNING.WORLD_W / 2, 36);
-      }
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-    }
-
-    function loop(now) {
-      if (!paused) {
-        accumulator += Math.min(100, Math.max(0, now - lastNow));
-        while (accumulator >= LATE_TUNING.FRAME_MS && !gameOver) {
-          stepFrame();
-          accumulator -= LATE_TUNING.FRAME_MS;
+    return {
+      colors: COLORS,
+      run,
+      greets: true,
+      pace: () => 1 + (run.speed - 6) * 0.045,
+      hudNote: () => `ROOM ${run.room}`,
+      pause() { input.down = false; input.jumpPressed = false; },
+      update(dt, over) {
+        now += dt;
+        if (over || run.over) { crash += dt; return; }
+        acc += dt;
+        while (acc >= LATE_TUNING.FRAME_MS && !run.over) {
+          acc -= LATE_TUNING.FRAME_MS;
+          const out = run.step(input);
+          input.jumpPressed = false;
+          input.jumpReleased = false;
+          tell(out);
+          if (run.over) return;
         }
-      }
-      lastNow = now;
-      render();
-      if (!gameOver) rafId = requestAnimationFrame(loop);
-    }
+        const score = run.score();
+        if (score !== shown) { shown = score; onScore(score); }
+        const h = Math.floor(run.metres() / 100);
+        if (h > hundred) { hundred = h; audio.coin(); }
+        if (!beaten && best > 0 && score > best) { beaten = true; fx.word(screen.W / 2, base() + 58, 'NEW BEST!', { color: '#ffd36b', edge: COLORS.edge, scale: 2, life: 1500 }); }
+        if (run.speed > 11 && now > faceUntil) face = 'squeeze';
+      },
+      pointer(type, px, py, e) {
+        if (type === 'down' && !e?.button) input.jumpPressed = true;
+        if (type === 'down' && e?.button === 2) input.down = true;
+        if (type === 'up') { input.jumpReleased = true; if (e?.button === 2) input.down = false; }
+      },
+      key(type, code, e) {
+        const jump = code === 'Space' || code === 'ArrowUp' || code === 'KeyW';
+        const down = code === 'ArrowDown' || code === 'KeyS';
+        if (!jump && !down) return false;
+        if (down) input.down = type === 'down';
+        else if (type === 'up') input.jumpReleased = true;
+        else if (!e?.repeat) input.jumpPressed = true;
+        return true;
+      },
+      draw(g) {
+        const part = run.over ? 0 : acc / LATE_TUNING.FRAME_MS;
+        const scroll = (run.distance + run.speed * part) * K;
+        // the time of day, and the next one fading in over the last stretch
+        const t = run.metres() / LATE_TUNING.SKY_EVERY;
+        const at = SKIES[(first + Math.floor(t)) % 3];
+        const next = SKIES[(first + Math.floor(t) + 1) % 3];
+        campus(g, at, scroll);
+        const u = (t % 1 - 0.84) / 0.16;
+        if (u > 0) { g.x.globalAlpha = u; campus(g, next, scroll); g.x.globalAlpha = 1; }
 
-    rafId = requestAnimationFrame(loop);
+        for (const s of run.signs) drawSign(g, Math.round((s.x - run.speed * part) * K), s.room);
+        const sheet = pic('lecture/things');
+        for (const n of run.notes) {
+          const f = [10, 11, 12, 11][Math.floor(now / 110 + n.phase) & 3];
+          if (sheet) g.x.drawImage(sheet, f * 44, 0, 44, 44, Math.round((n.x - run.speed * part) * K) - 22, Math.round(y(n.rise) - 22 + (still() ? 0 : Math.sin(now / 180 + n.phase) * 1.5)), 44, 44);
+        }
+        for (const ob of run.obstacles) drawObstacle(g, ob, -(run.speed + ob.speedOffset) * part);
 
-    registerPauseHandler?.((p) => {
-      paused = Boolean(p);
-      input.down = false;
-      if (!paused) lastNow = performance.now();
-    });
+        // Kip
+        const { kip } = run;
+        const rise = run.over ? kip.rise : run.wasRise + (kip.rise - run.wasRise) * Math.max(part, 0.001);
+        const wide = Math.max(8, 26 - rise * 0.18);
+        g.x.globalAlpha = 0.35; g.rr(Math.round(kipX() - wide / 2), y(0) + 2, Math.round(wide), 4, 2, '#0a0716'); g.x.globalAlpha = 1;
+        const blink = run.safe > 0 && Math.floor(run.safe / 4) % 2;
+        const pose = run.over ? 'hurt' : kip.jumping ? 'jump' : kip.ducking ? 'duck' : 'run';
+        if (!blink) drawMini(g, kipX() + (pose === 'duck' ? 5 : 0), y(rise) + 1, { look, t: now * (0.8 + run.speed / 16), pose, face: run.over ? 'hurt' : kip.jumping && now > faceUntil ? 'wow' : now < faceUntil || run.speed > 11 ? face : 'open', lean: run.over ? 0 : 0.7 });
+        if (run.spare && sheet) { pool(g, kipX() - 26, y(rise) - 26, 11, '#8fe0d0', 0.12, 2); g.x.drawImage(sheet, 13 * 44, 0, 44, 44, Math.round(kipX()) - 48, Math.round(y(rise) - 46 + Math.sin(now / 240) * 2), 44, 44); }
+        // wind, once he is really moving
+        if (!run.over && run.speed > 8 && !still()) for (let i = 0; i < Math.min(7, run.speed - 6); i += 1) { const len = 14 + ((i * 37) % 22); const x = screen.W - ((scroll * (1.3 + (i % 3) * 0.2) + i * 173) % (screen.W + 60)); g.x.globalAlpha = 0.35; g.hline(x, base() + 88 + ((i * 53) % 104), len, '#fff6e0'); g.x.globalAlpha = 1; }
 
-    registerCleanup(() => {
-      if (rafId) cancelAnimationFrame(rafId);
-      canvas.removeEventListener('pointerdown', onCanvasPointerDown);
-      window.removeEventListener('pointerup', releaseJump);
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-    });
+        if (run.frames < LATE_TUNING.CLEAR_FRAMES + 60 && !run.over) {
+          const line = 'SPACE TO JUMP, HOLD FOR HIGHER   DOWN TO DUCK';
+          g.rr(screen.W / 2 - width(line) / 2 - 7, base() + 96, width(line) + 14, 15, 3, COLORS.edge);
+          draw(g, screen.W / 2, base() + 100, line, { color: COLORS.hot, align: 'c' });
+        }
+        if (crash < 1500) actor.drawBubble(g, { x: kipX() + 18, y: y(rise) - 36 }, screen.W, 1);
+      },
+    };
   }
+
+  registerGame({ id: 'late_lecture', create, pictures: [...SKIES.flatMap(strips), 'lecture/things'] });
 
   const api = {
     LATE_TUNING,
@@ -449,9 +443,8 @@
     stepLateKip,
     lateObstacleHitbox,
     lateKipHits,
-    mountLateLecture,
+    createLateRun,
   };
   parts.lateLecture = api;
-  registerGame({ id: 'late_lecture', config: GAME_CONFIGS.late_lecture, create: (stageEl, opts) => mountLateLecture({ ...opts, stageEl }) });
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

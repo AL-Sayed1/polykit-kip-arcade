@@ -124,11 +124,11 @@
   function computeGameXpBonus(gameId, score, isNewBest = false) {
     const s = Math.max(0, Number(score) || 0);
     let base = 12;
-    if (gameId === 'coffee_drop') base = 12 + Math.min(28, Math.floor(s / 40));
-    else if (gameId === 'cup_shuffle') base = 12 + Math.min(28, Math.floor(s / 25));
-    else if (gameId === 'signal_untangle') base = 14 + Math.min(28, Math.floor(s / 35));
-    else if (gameId === 'late_lecture') base = 12 + Math.min(28, Math.floor(s / 30));
-    else if (gameId === 'lofi_tapper') base = 12 + Math.min(28, Math.floor(s / 100));
+    if (gameId === 'planet_jam') base = 12 + Math.min(28, Math.floor(s / 120));
+    else if (gameId === 'overdue') base = 12 + Math.min(28, Math.floor(s / 40));
+    else if (gameId === 'signal_untangle') base = 14 + Math.min(28, Math.floor(s / 45));
+    else if (gameId === 'late_lecture') base = 12 + Math.min(28, Math.floor(s / 40));
+    else if (gameId === 'lofi_tapper') base = 12 + Math.min(28, Math.floor(s / 600));
     return Math.min(50, base + (isNewBest && s > 0 ? 10 : 0));
   }
 
@@ -167,7 +167,13 @@
     };
   }
 
+  /** A choice for the whole arcade, such as its sound. */
+  const loadSetting = (key, fallback) => storage.get(key) ?? fallback;
+  const saveSetting = (key, value) => storage.set(key, value);
+
   const api = {
+    loadSetting,
+    saveSetting,
     loadArcadeStats,
     saveArcadeStats,
     getGamePrefs,

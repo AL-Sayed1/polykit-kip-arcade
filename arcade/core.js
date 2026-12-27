@@ -1,22 +1,34 @@
-// Kip Break Arcade: cabinet shell, menus, pause/countdown overlays, fullscreen, CRT overlay and the free-play menu.
-// Classic <script>, loaded in order by addon.json; each part also exports itself in Node for the tests.
+// Kip Break Arcade: runs the arcade. One pixel screen (screen.js) shows the hall, a game's title, its options, the
+// game itself, the pause menu and the results; this decides which, reads the keys and keeps the clock.
 (function (root) {
   'use strict';
   const inNode = typeof module !== 'undefined' && Boolean(module.exports);
   const parts = (root.KipArcadeParts = root.KipArcadeParts || {});
-  const { getLofiKeys, GAME_UNLOCK_LEVELS, COUNTDOWN_GAMES, GAMES_WITH_ONSCREEN_KIP, GAMES, DIFFICULTIES, GAME_CONFIGS, BREAK_OVER_QUIPS, GAME_QUIPS, readActiveKipCustom, noDashes, formatQuip, getGameMeta, normalizeDifficulty } = parts.catalog;
-  const { loadArcadeStats, getGamePrefs, saveGamePrefs, getScoreKeyForPrefs, getHighScoreForDifficulty, recordGameResult } = parts.stats;
+  const { GAMES, GAME_UNLOCK_LEVELS, COUNTDOWN_GAMES, GAME_CONFIGS, GAME_QUIPS, BREAK_OVER_QUIPS, HALL_LINES, TITLE_LINES, getLofiKeys, formatQuip, getGameMeta, normalizeDifficulty } = parts.catalog;
+  const { loadArcadeStats, getGamePrefs, saveGamePrefs, getScoreKeyForPrefs, getHighScoreForDifficulty, recordGameResult, loadSetting, saveSetting } = parts.stats;
   const { createArcadeAudio } = parts.audio;
-  const { buildMiniKipSvg, buildKipZoomSvg } = parts.kipSprites;
-  const { buildGameMenuHero } = parts.menuHero;
+  const { createScreen } = parts.screen;
+  const { createTitle, titlePictures } = parts.titles;
+  const { createIntro } = parts.intro;
+  const { createFx, shade } = parts.fx;
+  const { Actor } = parts.actor;
+  const { want } = parts.images;
   const { getGameModule } = parts.registry;
+  const { still, pickOne } = parts.kipPixel;
+  const menus = parts.menus;
+
+  const REVEAL_MS = 260;
+  const RESULTS_AFTER_MS = 900; // the last moment of a game is seen before the results cover it
+  const SOUNDS = [['all', 'Music + Effects'], ['effects', 'Effects'], ['off', 'Off']];
+  const HALL_PICTURES = ['title/hall', 'logo/arcade', 'cabinet/planets', 'cabinet/books', 'cabinet/signal', 'cabinet/lecture', 'cabinet/lofi'];
 
   function getGameUnlockLevel(gameId) {
     return GAME_UNLOCK_LEVELS[gameId] || 1;
   }
 
+  /** Also false for a game that is not in the arcade (any more). */
   function isGameUnlocked(gameId, level = 1) {
-    return Math.max(1, Number(level) || 1) >= getGameUnlockLevel(gameId);
+    return GAMES.some((g) => g.id === gameId) && Math.max(1, Number(level) || 1) >= getGameUnlockLevel(gameId);
   }
 
   // Break games are drawn only from what the player has unlocked (all games when no level is given).
@@ -27,27 +39,12 @@
     return pool[idx].id;
   }
 
-  function buildMenuCard(g, stats, level) {
-    if (!isGameUnlocked(g.id, level)) {
-      return `
-        <div class="kip-arcade-game-card is-locked">
-          <div class="kip-arcade-game-card-head"><span class="pill pill-neutral mono">LOCKED</span></div>
-          <div class="kip-arcade-game-title mono">???</div>
-          <div class="kip-arcade-game-desc">Unlocks at Kip Lv ${getGameUnlockLevel(g.id)}</div>
-        </div>
-      `;
-    }
-    return `
-      <div class="kip-arcade-game-card">
-        <div class="kip-arcade-game-card-head">
-          <span class="pill pill-neutral mono">${g.badge}</span>
-          <span class="mono kip-arcade-best-label">Best: ${stats.highScores[g.id] || 0}</span>
-        </div>
-        <div class="kip-arcade-game-title">${g.title}</div>
-        <div class="kip-arcade-game-desc">${g.tagline}</div>
-        <button type="button" class="btn btn-primary btn-xs" data-arcade-pick="${g.id}">Play ${g.shortTitle}</button>
-      </div>
-    `;
+  /** The label of a score table: the difficulty, and the mode when that has its own table. */
+  function scoreLabel(gameId, prefs) {
+    const key = getScoreKeyForPrefs(gameId, prefs);
+    const diff = normalizeDifficulty(prefs.difficulty, gameId);
+    const name = (GAME_CONFIGS[gameId].difficulties[diff]?.label || diff).toUpperCase();
+    return key.endsWith('_strikes') ? `${name}, 3 STRIKES` : name;
   }
 
   function createArcadeController({
@@ -55,629 +52,621 @@
     getFullscreen = () => false,
     onToggleFullscreen = () => false,
     getCompanionContext = () => ({}),
+    loadMusic,
     onAwardXp = () => {},
     onClose = () => {},
   } = {}) {
-    let activeCleanup = null;
-    let pauseHandler = null;
-    let menuKeyListener = null;
-    let awayListener = null;
-    let introTimer = null;
-    let countdownTimer = null;
-    let countdownStep = 0;
-    let currentMode = 'pomodoro';
-    let currentGameId = null;
-    let isPlayStageActive = false;
-    let isGameFinished = false;
-    let isPaused = false;
-    let breakOverNotified = false;
-    const audio = createArcadeAudio();
-    const kipLevel = () => Math.max(1, Number(getCompanionContext()?.level) || 1);
+    const context = () => getCompanionContext() || {};
+    const look = () => context().custom || {};
+    const kipLevel = () => Math.max(1, Number(context().level) || 1);
 
-    const START_LABELS = {
-      coffee_drop: 'Start Brewing',
-      cup_shuffle: 'Start Shuffle',
-      signal_untangle: 'Restore Signal',
-      late_lecture: 'Start Sprint',
-      lofi_tapper: 'Drop the Needle',
-    };
+    const audio = createArcadeAudio({ load: loadMusic });
+    audio.setSound(loadSetting('sound', 'all'));
 
-    function cancelUnpauseCountdown() {
-      if (countdownTimer) {
-        clearInterval(countdownTimer);
-        countdownTimer = null;
-      }
-      countdownStep = 0;
-      const cdOverlay = hostEl?.querySelector?.('#kip-arcade-countdown-overlay');
-      if (cdOverlay) cdOverlay.classList.add('hidden');
-    }
+    let scene = null; // hall, title or play
+    let panel = null; // options, pause or results, over the scene
+    let mode = 'pomodoro';
+    let meta = null;
+    let title = null;
+    let intro = null;
+    let game = null;
+    let run = null; // the game being played: { score, best, scoreKey, prefs, over, countdown, wait }
+    let results = null;
+    let call = null; // Kip's word that the break is over
+    let hall = null;
+    let actor = null;
+    let clock = 0; // for things that blink and bounce
+    let since = 0; // ms since this scene came up
+    let destroyed = false;
+    const fx = createFx();
 
-    function cleanupActiveGame() {
-      cancelUnpauseCountdown();
-      if (introTimer) {
-        clearTimeout(introTimer);
-        introTimer = null;
-      }
-      if (typeof document !== 'undefined') {
-        document.getElementById('kip-arcade-kip-zoom-overlay')?.remove();
-      }
-      if (menuKeyListener && typeof window !== 'undefined') {
-        window.removeEventListener('keydown', menuKeyListener, true);
-        menuKeyListener = null;
-      }
-      if (awayListener && typeof window !== 'undefined') {
-        window.removeEventListener('blur', awayListener);
-        awayListener = null;
-      }
-      if (typeof activeCleanup === 'function') {
-        try {
-          activeCleanup();
-        } catch {}
-      }
-      activeCleanup = null;
-      pauseHandler = null;
-      isPlayStageActive = false;
-      isGameFinished = false;
-      isPaused = false;
-    }
-
-    function fullscreenBtnLabel() {
-      return getFullscreen() ? 'Exit Full Screen' : 'Full Screen';
-    }
-
-    function syncFullscreenButtonLabels() {
-      const label = fullscreenBtnLabel();
-      const menuBtn = hostEl?.querySelector?.('#btn-arcade-menu-fullscreen');
-      const pauseBtn = hostEl?.querySelector?.('#btn-arcade-pause-fullscreen');
-      if (menuBtn) menuBtn.textContent = label;
-      if (pauseBtn) pauseBtn.textContent = label;
-    }
-
-    function showBreakOverBanner() {
-      const shell = hostEl?.querySelector?.('.kip-arcade-crt-shell');
-      if (!shell || !currentGameId) return;
-      shell.querySelector('#kip-arcade-kip-break-bubble')?.remove();
-      const pool = BREAK_OVER_QUIPS[currentGameId] || BREAK_OVER_QUIPS.coffee_drop;
-      const line = noDashes(pool[Math.floor(Math.random() * pool.length)]);
-      const hasOnscreenKip = isPlayStageActive && GAMES_WITH_ONSCREEN_KIP.includes(currentGameId);
-      const custom = getCompanionContext()?.custom || readActiveKipCustom();
-
-      const bubble = document.createElement('div');
-      bubble.id = 'kip-arcade-kip-break-bubble';
-      bubble.className = hasOnscreenKip
-        ? `kip-arcade-kip-break-bubble is-anchored-onscreen is-game-${currentGameId}`
-        : 'kip-arcade-kip-break-bubble is-kip-popin';
-
-      const kipAvatarMarkup = hasOnscreenKip
-        ? ''
-        : `
-          <div class="kip-arcade-kip-popin-avatar">
-            ${buildMiniKipSvg({
-              face: 'O_O',
-              phosphorTheme: custom.phosphorTheme || 'amber',
-              shell: custom.shell || 'terracotta',
-              accessories: custom.accessories || {},
-              idPrefix: 'breakkip_',
-              size: 70,
-            })}
-          </div>
-        `;
-
-      bubble.innerHTML = `
-        ${kipAvatarMarkup}
-        <div class="kip-arcade-kip-speech-card">
-          <div class="kip-arcade-kip-speech-head">
-            <span class="pill pill-urgent mono">KIP · BREAK OVER</span>
-            <button type="button" class="btn btn-ghost btn-xs" id="btn-arcade-break-dismiss">Keep Playing</button>
-          </div>
-          <div class="kip-arcade-kip-speech-text">${line}</div>
-          <div class="kip-arcade-kip-speech-actions">
-            <button type="button" class="btn btn-primary btn-xs" id="btn-arcade-break-exit">Back to Study</button>
-          </div>
-        </div>
-      `;
-
-      shell.appendChild(bubble);
-      bubble.querySelector('#btn-arcade-break-dismiss')?.addEventListener('click', () => bubble.remove());
-      bubble.querySelector('#btn-arcade-break-exit')?.addEventListener('click', () => {
-        cleanupActiveGame();
-        onClose();
-      });
-    }
-
-    // Free play: every unlocked game, no Kip XP. Callers may pass their own banner labels.
     const FREE_PLAY_LABELS = Object.freeze({ header: 'FREE PLAY', mode: 'ARCADE FREE PLAY', note: 'free play' });
-    let freePlayLabels = { ...FREE_PLAY_LABELS };
-    const escapeLabel = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    let labels = { ...FREE_PLAY_LABELS };
 
+    const screen = createScreen({ host: hostEl, className: `is-flair-${flair()}`, onFrame: frame, onKey, onPointer });
+    function flair() { return look().arcadeFlair || 'classic'; }
+
+    // ---------------------------------------------------------------- moving between scenes
+    function clearScene() {
+      game?.destroy?.();
+      game = null;
+      run = null;
+      results = null;
+      panel = null;
+      intro = null;
+      title?.leave();
+      title = null;
+      hall = null;
+      fx.clear();
+      if (call && actor?.line?.hold) call.told = false; // cut off: he says it again on the next screen
+      actor?.hush();
+      since = 0;
+    }
+
+    function kip() {
+      actor ||= new Actor({ look: look(), canDraw: screen.canDraw });
+      return actor;
+    }
+
+    function leave() {
+      destroy();
+      onClose();
+    }
+
+    function toggleFullscreen() {
+      onToggleFullscreen();
+      syncFullscreen();
+    }
+
+    const fullscreenLabel = () => (getFullscreen() ? 'Exit Full Screen' : 'Full Screen');
+    /** The window went in or out of full screen, from here or from the system. */
+    function syncFullscreen() {
+      screen.relabel('btn-arcade-menu-fullscreen', fullscreenLabel());
+      screen.relabel('btn-arcade-pause-fullscreen', fullscreenLabel());
+      screen.layout();
+    }
+
+    const soundLabel = () => `Sound: ${SOUNDS.find(([id]) => id === audio.getSound())[1]}`;
+    function stepSound(by = 1) {
+      const at = SOUNDS.findIndex(([id]) => id === audio.getSound());
+      const next = SOUNDS[(at + by + SOUNDS.length) % SOUNDS.length][0];
+      audio.setSound(next);
+      saveSetting('sound', next);
+      playMusic();
+    }
+
+    function playMusic() {
+      if (scene === 'play') audio.music(panel === 'pause' || run?.over || game?.ownMusic ? null : meta.id, 0.6);
+      else if (scene === 'title') audio.music(meta.tune?.(getGamePrefs(meta.id)) || meta.id, panel ? 0.5 : 1);
+      else audio.music('hall', 0.8);
+    }
+
+    const buttonSound = (fn, sound = 'select') => (...args) => { audio[sound](); fn(...args); };
+
+    // ---------------------------------------------------------------- the hall
     function openMenu(opts = {}) {
-      cleanupActiveGame();
+      clearScene();
       if (opts && typeof opts === 'object' && Object.keys(opts).length) {
-        freePlayLabels = { ...FREE_PLAY_LABELS };
-        for (const k of Object.keys(FREE_PLAY_LABELS)) {
-          if (typeof opts[k] === 'string' && opts[k].trim()) freePlayLabels[k] = opts[k].trim().slice(0, 80);
+        labels = { ...FREE_PLAY_LABELS };
+        for (const k of Object.keys(FREE_PLAY_LABELS)) if (typeof opts[k] === 'string' && opts[k].trim()) labels[k] = opts[k].trim().slice(0, 80);
+      }
+      scene = 'hall';
+      mode = 'free';
+      const from = meta;
+      meta = null;
+      call = null;
+      if (screen.canDraw) want([...HALL_PICTURES, ...GAMES.flatMap((g) => titlePictures(g.id))]);
+      const stats = loadArcadeStats();
+      hall = {
+        line: pickOne(HALL_LINES),
+        walker: { x: screen.W / 2, to: null, facing: 1, moving: false },
+        games: GAMES.map((g, i) => {
+          const locked = !isGameUnlocked(g.id, kipLevel());
+          const level = getGameUnlockLevel(g.id);
+          return {
+            meta: g, locked, level, best: stats.highScores[g.id] || 0,
+            item: {
+              id: `btn-arcade-cabinet-${g.id}`,
+              label: locked ? `Locked cabinet. Unlocks at Kip Lv ${level}` : `Play ${g.title}`,
+              at: menus.cabinetAt(i),
+              data: locked ? {} : { arcadePick: g.id },
+              onHot: () => { if (hall && hall.hot !== i) { hall.hot = i; audio.move(); } },
+              onClick: locked
+                ? () => { audio.back(); fx.shake(2); }
+                : () => { audio.select(); launchGame(g.id, { mode: 'free' }); },
+            },
+          };
+        }),
+        corner: [
+          { id: 'btn-arcade-close', label: 'Close', at: (s) => ({ x: s.W - 34, y: 2, w: 30, h: 13 }), onClick: buttonSound(leave, 'back') },
+          { id: 'btn-arcade-menu-fullscreen', label: fullscreenLabel(), at: (s) => ({ x: s.W - 108, y: 2, w: 70, h: 13 }), onClick: buttonSound(toggleFullscreen) },
+        ],
+      };
+      const start = hall.games.find((x) => x.meta.id === from?.id && !x.locked) || hall.games[0];
+      screen.setButtons([...hall.games.map((x) => x.item), ...hall.corner], { focus: start.item.id });
+      place(hall.games.map((x) => x.item));
+      screen.announce(`Kip's Break Arcade. ${labels.header}. Pick a cabinet.`);
+      playMusic();
+    }
+
+    // The painters read each button's place, which the screen works out.
+    function place(items) { for (const it of items) Object.assign(it, screen.button(it.id)); }
+
+    // ---------------------------------------------------------------- a game's title
+    const note = () => (mode === 'pomodoro' ? 'POMODORO BREAK REWARD' : labels.mode);
+
+    function openTitle(next, { dive = false } = {}) {
+      clearScene();
+      scene = 'title';
+      meta = next;
+      const k = kip();
+      if (screen.canDraw) {
+        want(titlePictures(meta.id).concat(dive ? ['title/desk'] : []));
+        title = createTitle(meta.id, { actor: k, audio });
+        k.mood('smile');
+        if (dive && !still()) {
+          intro = createIntro({ actor: k });
+          title.logo('wait');
+          audio.boot();
         }
       }
-      currentMode = 'free';
-      currentGameId = null;
-      const stats = loadArcadeStats();
-      const flair = getCompanionContext()?.custom?.arcadeFlair || readActiveKipCustom().arcadeFlair || 'classic';
-
-      hostEl.innerHTML = `
-        <div class="kip-arcade-crt-shell is-flair-${flair}">
-          <div class="kip-arcade-cabinet-top">
-            <div>
-              <div class="field-label" style="margin-bottom:2px; color: var(--accent);">${escapeLabel(freePlayLabels.header)}</div>
-              <h2 style="font-family: var(--font-display); font-size: 20px; font-weight: 700;">Kip's Break Arcade</h2>
-            </div>
-            <div class="row-flex" style="gap: 8px; align-items: center;">
-              <span class="pill pill-accent mono">${stats.totalXpEarned} Arcade XP</span>
-              <button type="button" class="btn btn-sm" id="btn-arcade-menu-fullscreen">${fullscreenBtnLabel()}</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-arcade-close" aria-label="Close Arcade">✕</button>
-            </div>
-          </div>
-          <div class="kip-arcade-quip-bar">Pick one of Kip's CRT mini-games. Locked ones open as Kip levels up.</div>
-          <div class="kip-arcade-menu-grid">
-            ${GAMES.map((g) => buildMenuCard(g, stats, kipLevel())).join('')}
-          </div>
-          <div class="kip-arcade-crt-overlay is-flair-${flair}" aria-hidden="true"></div>
-        </div>
-      `;
-
-      hostEl.querySelector('#btn-arcade-menu-fullscreen')?.addEventListener('click', () => {
-        onToggleFullscreen();
-        syncFullscreenButtonLabels();
-      });
-      hostEl.querySelector('#btn-arcade-close')?.addEventListener('click', () => {
-        cleanupActiveGame();
-        onClose();
-      });
-      hostEl.querySelectorAll('[data-arcade-pick]').forEach((btn) => {
-        btn.addEventListener('click', () => launchGame(btn.dataset.arcadePick, { mode: 'free', skipIntro: false, skipMenu: false }));
-      });
+      getGameModule(meta.id)?.pictures && screen.canDraw && want(getGameModule(meta.id).pictures);
+      titleButtons();
+      screen.announce(`${meta.title}. ${note()}. ${meta.tagline} ${controlsFor(getGamePrefs(meta.id))}`);
+      playMusic();
     }
 
-    function renderGameMainMenu(meta) {
-      cleanupActiveGame();
-      breakOverNotified = false;
-      const stats = loadArcadeStats();
+    let items = [];
+    function setItems(list, focus) {
+      items = list;
+      screen.setButtons(list.concat(callButtons()), { focus });
+      place(items);
+    }
+
+    function titleButtons(focus = 'btn-arcade-start-game') {
+      const list = [
+        { id: 'btn-arcade-start-game', label: 'Play', onClick: buttonSound(() => launchPlay()) },
+        { id: 'btn-arcade-options', label: 'Options', onClick: buttonSound(() => openOptions()) },
+        ...(mode === 'free' ? [{ id: 'btn-arcade-all-games', label: 'All Games', onClick: buttonSound(() => openMenu(), 'back') }] : []),
+        { id: 'btn-arcade-menu-back', label: 'Back to PolyKit', onClick: buttonSound(leave, 'back') },
+      ];
+      list.forEach((it, i) => { it.at = menus.titleLine(i, list.length); it.onHot = hotSound; });
+      setItems(list, focus);
+    }
+
+    let lastHot = null;
+    function hotSound() { if (lastHot !== screen.hot) { lastHot = screen.hot; if (since > 200) audio.move(); } }
+
+    // ---------------------------------------------------------------- options
+    function optionRows() {
       const prefs = getGamePrefs(meta.id);
-      const gCfg = GAME_CONFIGS[meta.id] || { difficulties: {}, options: [] };
+      const cfg = GAME_CONFIGS[meta.id];
       const diff = normalizeDifficulty(prefs.difficulty, meta.id);
+      const cycle = (key, values, at) => (by) => saveGamePrefs(meta.id, { [key]: values[(at + by + values.length) % values.length] });
+      const diffs = Object.keys(cfg.difficulties);
+      const rows = [{ key: 'difficulty', label: 'Difficulty', value: cfg.difficulties[diff].label, about: cfg.difficulties[diff].summary, step: cycle('difficulty', diffs, diffs.indexOf(diff)) }];
+      for (const opt of cfg.options) {
+        if (opt.onlyOn && !opt.onlyOn.includes(diff)) continue;
+        const why = opt.lockedOn?.[diff];
+        const at = Math.max(0, opt.choices.findIndex((c) => c.value === prefs[opt.key]));
+        rows.push({ key: opt.key, label: opt.label, value: why ? 'Locked' : opt.choices[at].label, about: why || opt.choices[at].about || opt.about || '', locked: Boolean(why), step: why ? null : cycle(opt.key, opt.choices.map((c) => c.value), at) });
+      }
+      rows.push({ key: 'sound', label: 'Sound', value: soundLabel().slice(7), about: 'Each game has its own tune.', step: stepSound });
+      rows.push({ key: 'fullscreen', label: 'Full Screen', value: getFullscreen() ? 'On' : 'Off', about: 'The arcade remembers this for next time.', step: toggleFullscreen });
+      return rows;
+    }
+
+    function openOptions(focusKey = 'difficulty') {
+      panel = 'options';
+      const rows = optionRows();
+      const list = rows.map((row, i) => ({
+        id: row.key === 'fullscreen' ? 'btn-arcade-menu-fullscreen' : `btn-arcade-opt-${row.key}`, row, label: `${row.label}: ${row.value}`, at: menus.optionRow(i, rows.length), onHot: hotSound,
+        onClick: (_e, xInside) => change(row, menus.optionStep(xInside)),
+      }));
+      list.push({ id: 'btn-arcade-options-back', label: 'Done', at: menus.optionBack(rows.length), onHot: hotSound, onClick: buttonSound(closePanel, 'back') });
+      setItems(list, list.find((it) => it.row?.key === focusKey)?.id);
+      playMusic();
+    }
+
+    function change(row, by) {
+      if (!row.step) { audio.back(); return; }
+      row.step(by);
+      audio.click();
+      if (row.key === 'difficulty') kip().feel({ easy: 'snug', normal: 'smile', hard: 'focus', hardcore: 'gasp' }[getGamePrefs(meta.id).difficulty] || 'smile', 1600);
+      openOptions(row.key);
+    }
+
+    function closePanel() {
+      panel = null;
+      if (scene === 'title') titleButtons('btn-arcade-options');
+      playMusic();
+    }
+
+    // ---------------------------------------------------------------- playing
+    function controlsFor(prefs) {
+      const four = meta.id === 'lofi_tapper' && ['hard', 'hardcore'].includes(prefs.difficulty);
+      return four ? `Tap or hold ${getLofiKeys(prefs.laneKeys).join(' / ')}, the arrow keys, or click the lanes.` : meta.controls;
+    }
+
+    function launchPlay() {
+      const next = meta;
+      clearScene();
+      scene = 'play';
+      meta = next;
+      const prefs = getGamePrefs(meta.id);
       const scoreKey = getScoreKeyForPrefs(meta.id, prefs);
-      const bestDiffScore = Math.max(0, Number(stats.highScoresByDiff?.[meta.id]?.[scoreKey] || 0));
-      const diffPlays = Math.max(0, Number(stats.playsByDiff?.[meta.id]?.[scoreKey] || 0));
-      const overallBest = Math.max(0, Number(stats.highScores?.[meta.id] || 0));
-      const diffLabel = scoreKey === 'hardcore' ? 'HARDCORE 4L' : scoreKey.endsWith('_strikes') ? `${diff.toUpperCase()} 3-STRIKE` : (gCfg.difficulties?.[diff]?.label || diff).toUpperCase();
-      const diffSummary = gCfg.difficulties?.[diff]?.summary || '';
-      const isFourLane = meta.id === 'lofi_tapper' && (diff === 'hard' || diff === 'hardcore');
-      const dynamicBadge = isFourLane ? '4-LANE RHYTHM' : meta.badge;
-      const dynamicControls = isFourLane ? `Tap or hold ${getLofiKeys(prefs.laneKeys).join(' / ')}, the arrow keys, or click pads.` : meta.controls;
-      const flair = getCompanionContext()?.custom?.arcadeFlair || readActiveKipCustom().arcadeFlair || 'classic';
+      run = { score: 0, best: getHighScoreForDifficulty(meta.id, scoreKey), scoreKey, prefs, over: false, countdown: 0, wait: 0, paused: false };
+      const k = kip();
+      k.dress(look());
+      k.mood('calm');
+      const module = getGameModule(meta.id);
+      if (screen.canDraw && module.pictures) want(module.pictures);
+      playButtons();
+      game = module.create({
+        screen, actor: k, audio, prefs, fx, look: look(), best: run.best,
+        onScore: (v) => { run.score = Math.max(0, Math.round(v)); },
+        onFinish: finish,
+      });
+      const line = pickOne(GAME_QUIPS[meta.id].start);
+      if (game.greets !== false) k.say(formatQuip(line), 3600);
+      screen.announce(`${meta.title} started. ${controlsFor(prefs)}`);
+      playMusic();
+    }
 
-      hostEl.innerHTML = `
-        <div class="kip-arcade-crt-shell is-theme-${meta.id} is-flair-${flair}">
-          <div class="kip-arcade-cabinet-top">
-            <div>
-              <div class="field-label" style="margin-bottom:2px; color: var(--accent);">
-                ${currentMode === 'pomodoro' ? 'POMODORO BREAK REWARD' : escapeLabel(freePlayLabels.mode)} · ${dynamicBadge}
-              </div>
-              <h2 style="font-family: var(--font-display); font-size: 20px; font-weight: 700;">${meta.title}</h2>
-            </div>
-            <div class="row-flex" style="gap: 8px; align-items: center;">
-              <button type="button" class="btn btn-sm" id="btn-arcade-menu-fullscreen">${fullscreenBtnLabel()}</button>
-              ${currentMode === 'free' ? '<button type="button" class="btn btn-sm" id="btn-arcade-all-games">All Games</button>' : ''}
-              <button type="button" class="btn btn-sm" id="btn-arcade-menu-back">Back to Dashboard</button>
-            </div>
-          </div>
-          <div class="kip-arcade-game-menu is-theme-${meta.id}" id="kip-arcade-game-menu">
-            <div class="kip-arcade-crt-overlay is-flair-${flair}" aria-hidden="true"></div>
-            ${buildGameMenuHero(meta.id, prefs)}
-            <div class="kip-arcade-menu-top-split">
-              <div class="kip-arcade-menu-card">
-                <div class="kip-arcade-mini-kicker mono">SELECT DIFFICULTY</div>
-                <div class="kip-arcade-diff-row">
-                  ${Object.keys(gCfg.difficulties || {}).map(
-                    (d) =>
-                      `<button type="button" class="kip-arcade-diff-btn ${diff === d ? 'is-active' : ''}" data-arcade-diff="${d}">${gCfg.difficulties?.[d]?.label || d}</button>`
-                  ).join('')}
-                </div>
-                <div class="kip-arcade-diff-summary" id="kip-arcade-diff-summary">${noDashes(diffSummary)}</div>
-              </div>
-              <div class="kip-arcade-menu-card kip-arcade-menu-best-card">
-                <div class="kip-arcade-mini-kicker mono" id="kip-arcade-menu-best-label">HIGH SCORE (${diffLabel})</div>
-                <div class="kip-arcade-menu-best-score mono" id="kip-arcade-menu-best-score">${bestDiffScore}</div>
-                <div class="kip-arcade-menu-best-sub mono" id="kip-arcade-menu-plays-label">${diffPlays} play${diffPlays === 1 ? '' : 's'} · Overall Best: ${overallBest}</div>
-              </div>
-            </div>
-            <div class="kip-arcade-custom-grid">
-              ${(gCfg.options || [])
-                .filter((opt) => !opt.onlyOn || opt.onlyOn.includes(diff))
-                .map(
-                  (opt) => `
-                  <div class="kip-arcade-menu-card ${opt.lockedOn?.[diff] ? 'is-locked-out' : ''}">
-                    <div class="kip-arcade-mini-kicker mono">${noDashes(opt.label).toUpperCase()}</div>
-                    <div class="kip-arcade-choice-row">
-                      ${opt.choices
-                        .map(
-                          (ch) =>
-                            `<button type="button" class="kip-arcade-choice-btn ${prefs[opt.key] === ch.value && !opt.lockedOn?.[diff] ? 'is-active' : ''}" data-arcade-opt-key="${opt.key}" data-arcade-opt-val="${ch.value}" ${opt.lockedOn?.[diff] ? 'disabled' : ''}>${noDashes(ch.label)}</button>`
-                        )
-                        .join('')}
-                    </div>
-                    ${opt.lockedOn?.[diff] ? `<div class="kip-arcade-diff-summary">${opt.lockedOn[diff]}</div>` : ''}
-                  </div>
-                `
-                )
-                .join('')}
-            </div>
-            <div class="kip-arcade-menu-footer">
-              <div class="kip-arcade-controls-hint mono" style="text-align:left;">${noDashes(dynamicControls)}</div>
-              <button type="button" class="btn btn-primary btn-sm kip-arcade-start-cta" id="btn-arcade-start-game">${START_LABELS[meta.id] || 'Start Game'}</button>
-            </div>
-          </div>
-        </div>
-      `;
+    function playButtons() {
+      const pauseItems = [
+        { id: 'btn-arcade-resume', label: 'Resume', onClick: buttonSound(() => setPausedState(false)) },
+        { id: 'btn-arcade-pause-restart', label: 'Restart', onClick: buttonSound(() => launchPlay()) },
+        { id: 'btn-arcade-pause-sound', label: soundLabel(), onClick: () => { stepSound(1); screen.relabel('btn-arcade-pause-sound', soundLabel()); items.find((it) => it.id === 'btn-arcade-pause-sound').label = soundLabel(); audio.click(); } },
+        { id: 'btn-arcade-pause-fullscreen', label: fullscreenLabel(), onClick: buttonSound(() => { toggleFullscreen(); items.find((it) => it.id === 'btn-arcade-pause-fullscreen').label = fullscreenLabel(); }) },
+        { id: 'btn-arcade-pause-menu', label: 'Title Screen', onClick: buttonSound(() => backToTitle(), 'back') },
+        { id: 'btn-arcade-pause-dashboard', label: 'Back to PolyKit', onClick: buttonSound(leave, 'back') },
+      ];
+      pauseItems.forEach((it, i) => { it.at = menus.pauseLine(i, pauseItems.length); it.group = 'kip-arcade-pause-overlay'; it.onHot = hotSound; });
+      const pause = { id: 'btn-arcade-pause', label: run.paused ? 'Resume' : 'Pause', at: menus.pauseButton, onClick: () => { root.document?.activeElement?.blur?.(); if (!run.countdown) setPausedState(!run.paused); } };
+      setItems([pause, ...pauseItems]);
+      screen.showGroup('kip-arcade-pause-overlay', run.paused);
+    }
 
-      getGameModule('coffee_drop')?.preload?.();
-      hostEl.querySelector('#btn-arcade-menu-fullscreen')?.addEventListener('click', () => {
-        onToggleFullscreen();
-        syncFullscreenButtonLabels();
-      });
-      hostEl.querySelector('#btn-arcade-menu-back')?.addEventListener('click', () => {
-        cleanupActiveGame();
-        onClose();
-      });
-      hostEl.querySelector('#btn-arcade-all-games')?.addEventListener('click', () => {
-        if (currentMode === 'free') openMenu();
-      });
-      hostEl.querySelector('#btn-arcade-start-game')?.addEventListener('click', () => {
-        launchGame(meta.id, { mode: currentMode, skipIntro: true, skipMenu: true });
-      });
-      hostEl.querySelectorAll('[data-arcade-diff]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const nextDiff = btn.dataset.arcadeDiff;
-          saveGamePrefs(meta.id, { difficulty: nextDiff });
-          audio.click();
-          renderGameMainMenu(meta);
-        });
-      });
-      hostEl.querySelectorAll('[data-arcade-opt-key]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const key = btn.dataset.arcadeOptKey;
-          const val = btn.dataset.arcadeOptVal;
-          saveGamePrefs(meta.id, { [key]: val });
-          audio.click();
-          renderGameMainMenu(meta);
-        });
-      });
+    function backToTitle() {
+      openTitle(meta);
+      title?.logo('now');
     }
 
     function setPausedState(next) {
-      if (!isPlayStageActive || isGameFinished) return;
-      const wantPaused = Boolean(next);
-      const overlay = hostEl?.querySelector?.('#kip-arcade-pause-overlay');
-      const pauseBtn = hostEl?.querySelector?.('#btn-arcade-pause');
-
-      if (wantPaused) {
-        cancelUnpauseCountdown();
-        isPaused = true;
-        pauseHandler?.(true);
-        if (overlay) overlay.classList.remove('hidden');
-        if (pauseBtn) pauseBtn.textContent = 'Resume';
-        syncFullscreenButtonLabels();
+      if (scene !== 'play' || run.over) return;
+      if (next) {
+        run.countdown = 0;
+        if (run.paused && panel === 'pause') return;
+        run.paused = true;
+        panel = 'pause';
+        game.pause?.(true);
+        screen.relabel('btn-arcade-pause', 'Resume');
+        screen.showGroup('kip-arcade-pause-overlay', true);
+        screen.focusOn('btn-arcade-resume');
+        playMusic();
         return;
       }
-
-      // If not currently paused and no countdown active, ensure resumed
-      if (!isPaused && !countdownTimer) {
-        if (overlay) overlay.classList.add('hidden');
-        if (pauseBtn) pauseBtn.textContent = 'Pause';
+      if (!run.paused) return;
+      panel = null;
+      screen.showGroup('kip-arcade-pause-overlay', false);
+      screen.hot = null;
+      root.document?.activeElement?.blur?.();
+      if (COUNTDOWN_GAMES.includes(meta.id)) {
+        run.countdown = 3000;
+        audio.click();
         return;
       }
-
-      if (overlay) overlay.classList.add('hidden');
-      const needsCountdown = COUNTDOWN_GAMES.includes(currentGameId);
-      if (!needsCountdown) {
-        isPaused = false;
-        pauseHandler?.(false);
-        if (pauseBtn) pauseBtn.textContent = 'Pause';
-        return;
-      }
-
-      // 3-second unpause countdown (3 -> 2 -> 1 -> resume)
-      cancelUnpauseCountdown();
-      const cdOverlay = hostEl?.querySelector?.('#kip-arcade-countdown-overlay');
-      const cdNum = hostEl?.querySelector?.('#kip-arcade-countdown-num');
-      if (!cdOverlay || !cdNum) {
-        isPaused = false;
-        pauseHandler?.(false);
-        if (pauseBtn) pauseBtn.textContent = 'Pause';
-        return;
-      }
-      countdownStep = 3;
-      cdNum.textContent = String(countdownStep);
-      cdOverlay.classList.remove('hidden');
-      if (pauseBtn) pauseBtn.textContent = 'Resuming...';
-      audio.click();
-
-      countdownTimer = setInterval(() => {
-        countdownStep -= 1;
-        if (countdownStep >= 1) {
-          cdNum.textContent = String(countdownStep);
-          cdNum.classList.remove('is-tick');
-          void cdNum.offsetWidth;
-          cdNum.classList.add('is-tick');
-          audio.click();
-        } else {
-          cancelUnpauseCountdown();
-          isPaused = false;
-          pauseHandler?.(false);
-          if (pauseBtn) pauseBtn.textContent = 'Pause';
-          audio.coin();
-        }
-      }, 1000);
+      resume();
     }
 
-    function mountGameBody(meta, prefs) {
-      const stageEl = hostEl.querySelector('#kip-arcade-stage-mount') || hostEl.querySelector('#kip-arcade-stage');
-      const scorePill = hostEl.querySelector('#kip-arcade-score-pill');
-      const bestPill = hostEl.querySelector('#kip-arcade-best-pill');
-      const quipEl = hostEl.querySelector('#kip-arcade-quip-bar');
-      const resultBar = hostEl.querySelector('#kip-arcade-result-bar');
-      const resultSummary = hostEl.querySelector('#kip-arcade-result-summary');
-      const scoreKey = getScoreKeyForPrefs(meta.id, prefs);
-
-      const registerCleanup = (fn) => {
-        activeCleanup = fn;
-      };
-      const registerPauseHandler = (fn) => {
-        pauseHandler = fn;
-      };
-      const onScore = (val) => {
-        if (scorePill) scorePill.textContent = `SCORE: ${Math.max(0, Math.round(val))}`;
-      };
-      const onQuip = (txt) => {
-        if (quipEl) quipEl.textContent = noDashes(txt);
-      };
-      const onFinish = (finalScore) => {
-        cancelUnpauseCountdown();
-        isGameFinished = true;
-        isPlayStageActive = false;
-        isPaused = false;
-        hostEl.querySelector('#kip-arcade-pause-overlay')?.classList.add('hidden');
-        const isFreePlay = currentMode === 'free';
-        const res = recordGameResult(meta.id, finalScore, scoreKey, { awardXp: !isFreePlay });
-        if (bestPill) bestPill.textContent = `BEST (${scoreKey.toUpperCase()}): ${res.highScore}`;
-        const freeQuip = (list) => list.map((q) => q.replace('free play', freePlayLabels.note));
-        const pool = isFreePlay
-          ? res.isNewBest
-            ? freeQuip(GAME_QUIPS.freeBest)
-            : GAME_QUIPS[meta.id]?.finish || freeQuip(GAME_QUIPS.freeDone)
-          : res.isNewBest
-            ? GAME_QUIPS.newBest
-            : GAME_QUIPS[meta.id]?.finish || GAME_QUIPS.generalDone;
-        const quip = formatQuip(pool[Math.floor(Math.random() * pool.length)], {
-          score: res.score,
-          xp: res.xpAwarded,
-        });
-        if (quipEl) quipEl.textContent = quip;
-        if (resultSummary) {
-          resultSummary.textContent = isFreePlay
-            ? `Score (${scoreKey}): ${res.score}${res.isNewBest ? ' (Practice Best!)' : ''} · Practice Mode (0 XP)`
-            : `Score (${scoreKey}): ${res.score}${res.isNewBest ? ' (New Best!)' : ''} · +${res.xpAwarded} Kip XP`;
-        }
-        resultBar?.classList.remove('hidden');
-        onAwardXp(res.xpAwarded, { ...res, isFreePlay, freePlayNote: freePlayLabels.note, quip });
-      };
-
-      const mountOpts = {
-        stageEl,
-        prefs,
-        onScore,
-        onQuip,
-        onFinish,
-        audio,
-        registerCleanup,
-        registerPauseHandler,
-      };
-      (getGameModule(meta.id) || getGameModule('lofi_tapper')).create(mountOpts.stageEl, mountOpts);
+    function resume() {
+      run.countdown = 0;
+      run.paused = false;
+      game.pause?.(false);
+      screen.relabel('btn-arcade-pause', 'Pause');
+      playMusic();
     }
 
-    function launchPlayStage(meta) {
-      cleanupActiveGame();
-      isPlayStageActive = true;
-      isGameFinished = false;
-      isPaused = false;
+    // ---------------------------------------------------------------- the end of a game
+    /** end: { title, rows: [[label, value], ...], happy } from the game. */
+    function finish(finalScore, end = {}) {
+      if (!run || run.over) return;
+      run.over = true;
+      run.countdown = 0;
+      run.score = Math.max(0, Math.round(finalScore));
+      const free = mode === 'free';
+      const res = recordGameResult(meta.id, run.score, run.scoreKey, { awardXp: !free });
+      const pool = res.isNewBest ? (free ? GAME_QUIPS.freeBest : GAME_QUIPS.newBest) : GAME_QUIPS[meta.id].finish;
+      const quip = formatQuip(pickOne(pool), { score: res.score, xp: res.xpAwarded, note: labels.note });
+      results = {
+        title: end.title || 'Game over', score: res.score, best: res.highScore, isNewBest: res.isNewBest, rows: end.rows || [], happy: res.isNewBest || Boolean(end.happy),
+        reward: free ? 'PRACTICE, NO XP' : `+${res.xpAwarded} KIP XP`, quip, actor: kip(), age: 0,
+      };
+      run.wait = still() ? 1 : RESULTS_AFTER_MS;
+      audio.music(null);
+      onAwardXp(res.xpAwarded, res);
+      if (!screen.canDraw) showResults();
+    }
+
+    function showResults() {
+      panel = 'results';
+      const k = kip();
+      k.costume({});
+      k.mood(results.isNewBest ? 'star' : results.happy ? 'happy' : 'smile');
+      k.say(results.quip, 9000);
+      if (results.happy) k.hop(120);
+      const list = [
+        { id: 'btn-arcade-replay', label: 'Play Again', onClick: buttonSound(() => launchPlay()) },
+        { id: 'btn-arcade-game-menu-res', label: 'Title Screen', onClick: buttonSound(() => backToTitle(), 'back') },
+        ...(mode === 'free' ? [{ id: 'btn-arcade-menu', label: 'All Games', onClick: buttonSound(() => openMenu(), 'back') }] : []),
+        { id: 'btn-arcade-done', label: 'Back to PolyKit', onClick: buttonSound(leave, 'back') },
+      ];
+      list.forEach((it, i) => { it.at = menus.resultLine(i, list.length); it.onHot = hotSound; });
+      setItems(list, 'btn-arcade-replay');
+      screen.announce(`${results.title}. Score ${results.score}. ${results.isNewBest ? 'New best! ' : ''}${results.reward}. ${results.quip}`);
+    }
+
+    // ---------------------------------------------------------------- the break is over
+    function notifyBreakOver() {
+      if (!meta) return;
+      call = { text: formatQuip(pickOne(BREAK_OVER_QUIPS[meta.id])), told: false };
+      audio.coin();
+      setCallButtons();
+      screen.announce(`The break is over. ${call.text}`);
+    }
+
+    /** The Kip who is in the game says so himself, as soon as he can be seen: after the dive, a menu or a pause. */
+    function tellBreak() {
+      if (call.told || intro || run?.paused || panel === 'options') return;
+      call.told = true;
+      kip().feel('proud', 2600);
+      kip().say(call.text, call.text.length * 55 + 4000, { hold: true });
+    }
+
+    function setCallButtons() {
+      setItems(items, screen.hot);
+      if (scene === 'play') screen.showGroup('kip-arcade-pause-overlay', panel === 'pause');
+    }
+
+    function keepPlaying() {
+      call = null;
+      if (actor?.line?.hold) actor.hush();
+      setCallButtons();
+    }
+
+    const callSpot = () => (scene === 'title' ? 'title' : panel === 'results' ? 'results' : 'play');
+
+    function callButtons() {
+      if (!call) return [];
+      call.items = [
+        { id: 'btn-arcade-break-dismiss', label: 'Keep Playing', at: menus.callLine(0, callSpot), onClick: buttonSound(keepPlaying, 'back') },
+        { id: 'btn-arcade-break-exit', label: 'Back to Study', at: menus.callLine(1, callSpot), onClick: buttonSound(leave) },
+      ];
+      return call.items;
+    }
+
+    // ---------------------------------------------------------------- every frame
+    function frame(dt) {
+      if (destroyed) return;
+      clock += dt;
+      since += dt;
+      const g = screen.g;
+      if (scene === 'play') stepPlay(dt);
+      if (!g) return;
+      audio.tick(game?.pace?.() || 1);
+      if (scene === 'hall') { stepHall(dt); drawHall(g); }
+      else if (scene === 'title') { stepTitle(dt); drawTitleScene(g); }
+      else if (scene === 'play') drawPlay(g);
+      if (call) {
+        tellBreak();
+        place(call.items);
+        menus.drawCall(g, screen, { items: call.items, where: callSpot(), t: clock });
+      }
+      if (since < REVEAL_MS && !intro && !still()) shade(g, 0, 0, screen.W, screen.H, '#05040f', 16 * (1 - since / REVEAL_MS));
+    }
+
+    function stepHall(dt) {
+      const w = hall.walker;
+      const goal = hall.games[hall.hot ?? 0].item.x + 40;
+      const gap = goal - w.x;
+      w.moving = Math.abs(gap) > 1.5;
+      if (w.moving) { w.facing = Math.sign(gap); w.x += Math.sign(gap) * Math.min(Math.abs(gap), dt * (still() ? 10 : 0.22)); }
+      fx.update(dt);
+    }
+
+    function drawHall(g) {
+      place(hall.games.map((x) => x.item));
+      place(hall.corner);
+      const [ox, oy] = fx.offset();
+      g.x.save();
+      g.x.translate(ox, oy);
+      menus.drawHall(g, screen, { games: hall.games, corner: hall.corner, walker: hall.walker, look: look(), t: clock, header: labels.header, note: hall.line });
+      g.x.restore();
+    }
+
+    function stepTitle(dt) {
+      if (intro) {
+        intro.update(dt);
+        if (intro.done) skipIntro();
+        return;
+      }
+      title.update(dt, screen);
+    }
+
+    function skipIntro() {
+      if (!intro) return;
+      intro = null;
+      title.logo('now');
+      since = 1000;
+    }
+
+    function drawTitleScene(g) {
+      if (intro) { intro.draw(g, screen, (under) => title.draw(under, screen)); return; }
+      place(items);
+      title.draw(g, screen);
+      const stats = loadArcadeStatsNow();
+      if (panel === 'options') {
+        const hotRow = items.find((it) => it.id === screen.hot)?.row;
+        menus.drawOptions(g, screen, { items, rows: items.filter((it) => it.row).map((it) => it.row), colors: title.colors, t: clock, about: hotRow?.about || items[0].row.about });
+      } else menus.drawTitle(g, screen, { items, colors: title.colors, t: clock, best: stats.best, difficulty: stats.label, note: note() });
+      actor.drawBubble(g, { x: actor.x, y: actor.y - 84 }, screen.W, 1);
+    }
+
+    let kept = null;
+    function loadArcadeStatsNow() {
       const prefs = getGamePrefs(meta.id);
-      const diff = normalizeDifficulty(prefs.difficulty, meta.id);
-      const scoreKey = getScoreKeyForPrefs(meta.id, prefs);
-      const diffBest = getHighScoreForDifficulty(meta.id, scoreKey);
-      const startPool = GAME_QUIPS[meta.id]?.start || ['Break game ready!'];
-      const startQuip = formatQuip(startPool[Math.floor(Math.random() * startPool.length)]);
-      const isFourLane = meta.id === 'lofi_tapper' && (diff === 'hard' || diff === 'hardcore');
-      const dynamicBadge = isFourLane ? '4-LANE RHYTHM' : meta.badge;
-      const dynamicControls = isFourLane
-        ? `Tap or hold ${getLofiKeys(prefs.laneKeys).join(' / ')}, the arrow keys, or click pads. Esc/P to pause.`
-        : `${meta.controls} Esc/P to pause.`;
-      const flair = getCompanionContext()?.custom?.arcadeFlair || readActiveKipCustom().arcadeFlair || 'classic';
-      const wideClass = meta.id === 'late_lecture' ? 'is-wide-stage' : '';
-
-      hostEl.innerHTML = `
-        <div class="kip-arcade-crt-shell is-theme-${meta.id} is-flair-${flair} ${wideClass}">
-          <div class="kip-arcade-cabinet-top">
-            <div>
-              <div class="field-label" style="margin-bottom:2px; color: var(--accent);">
-                ${currentMode === 'pomodoro' ? 'POMODORO BREAK REWARD' : escapeLabel(freePlayLabels.mode)} · ${dynamicBadge} · ${scoreKey.toUpperCase()}
-              </div>
-              <h2 style="font-family: var(--font-display); font-size: 20px; font-weight: 700;">${meta.title}</h2>
-            </div>
-            <div class="row-flex" style="gap: 8px; align-items: center;">
-              <span class="pill pill-accent mono" id="kip-arcade-score-pill">SCORE: 0</span>
-              <span class="pill pill-neutral mono" id="kip-arcade-best-pill">BEST (${scoreKey.toUpperCase()}): ${diffBest}</span>
-              <button type="button" class="btn btn-sm" id="btn-arcade-pause">Pause</button>
-            </div>
-          </div>
-          <div class="kip-arcade-result-bar hidden" id="kip-arcade-result-bar">
-            <div class="kip-arcade-result-summary" id="kip-arcade-result-summary"></div>
-            <div class="row-flex" style="gap: 8px;">
-              ${currentMode === 'free' ? '<button type="button" class="btn btn-sm" id="btn-arcade-menu">Arcade Menu</button>' : ''}
-              <button type="button" class="btn btn-sm" id="btn-arcade-game-menu-res">Game Menu</button>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-arcade-replay">Play Again <kbd class="kbd">R</kbd></button>
-              <button type="button" class="btn btn-sm" id="btn-arcade-done">Back to Dashboard</button>
-            </div>
-          </div>
-          <div class="kip-arcade-quip-bar" id="kip-arcade-quip-bar">${startQuip}</div>
-          <div class="kip-arcade-stage ${wideClass}" id="kip-arcade-stage">
-            <div class="kip-arcade-stage-mount" id="kip-arcade-stage-mount"></div>
-            <div class="kip-arcade-crt-overlay is-flair-${flair}" aria-hidden="true"></div>
-          </div>
-          <div class="kip-arcade-controls-hint mono">${noDashes(dynamicControls)} R restarts when paused or finished.</div>
-          <div class="kip-arcade-countdown-overlay hidden" id="kip-arcade-countdown-overlay">
-            <div class="kip-arcade-countdown-num mono" id="kip-arcade-countdown-num">3</div>
-            <div class="kip-arcade-countdown-sub mono">GET READY</div>
-          </div>
-          <div class="kip-arcade-pause-overlay hidden" id="kip-arcade-pause-overlay">
-            <div class="kip-arcade-pause-card">
-              <div class="field-label mono" style="color: var(--accent); margin-bottom: 2px;">PAUSED · ${meta.shortTitle.toUpperCase()}</div>
-              <h3 style="font-family: var(--font-display); font-size: 22px; font-weight: 700; margin-bottom: 8px;">Game Paused</h3>
-              <div class="kip-arcade-pause-actions">
-                <button type="button" class="btn btn-primary btn-sm" id="btn-arcade-resume">Resume Game</button>
-                <button type="button" class="btn btn-sm" id="btn-arcade-pause-fullscreen">${fullscreenBtnLabel()}</button>
-                <button type="button" class="btn btn-sm" id="btn-arcade-pause-restart">Restart <kbd class="kbd">R</kbd></button>
-                <button type="button" class="btn btn-sm" id="btn-arcade-pause-menu">Game Main Menu</button>
-                <button type="button" class="btn btn-danger btn-sm" id="btn-arcade-pause-dashboard">Back to Dashboard</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-
-      hostEl.querySelector('#btn-arcade-pause')?.addEventListener('click', () => {
-        if (countdownTimer) return;
-        setPausedState(!isPaused);
-      });
-      hostEl.querySelector('#btn-arcade-resume')?.addEventListener('click', () => {
-        setPausedState(false);
-      });
-      hostEl.querySelector('#btn-arcade-pause-fullscreen')?.addEventListener('click', () => {
-        onToggleFullscreen();
-        syncFullscreenButtonLabels();
-      });
-      hostEl.querySelector('#btn-arcade-pause-restart')?.addEventListener('click', () => {
-        launchGame(meta.id, { mode: currentMode, skipIntro: true, skipMenu: true });
-      });
-      hostEl.querySelector('#btn-arcade-pause-menu')?.addEventListener('click', () => {
-        renderGameMainMenu(meta);
-      });
-      hostEl.querySelector('#btn-arcade-pause-dashboard')?.addEventListener('click', () => {
-        cleanupActiveGame();
-        onClose();
-      });
-      hostEl.querySelector('#btn-arcade-done')?.addEventListener('click', () => {
-        cleanupActiveGame();
-        onClose();
-      });
-      hostEl.querySelector('#btn-arcade-game-menu-res')?.addEventListener('click', () => {
-        renderGameMainMenu(meta);
-      });
-      hostEl.querySelector('#btn-arcade-replay')?.addEventListener('click', () => {
-        launchGame(meta.id, { mode: currentMode, skipIntro: true, skipMenu: true });
-      });
-      hostEl.querySelector('#btn-arcade-menu')?.addEventListener('click', () => {
-        if (currentMode === 'free') openMenu();
-      });
-
-      if (typeof window !== 'undefined') {
-        menuKeyListener = (e) => {
-          // R restarts from the pause screen or the result bar, so a mistyped key mid-run costs nothing.
-          if ((isGameFinished || isPaused) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'r') {
-            e.preventDefault();
-            e.stopPropagation();
-            launchGame(meta.id, { mode: currentMode, skipIntro: true, skipMenu: true });
-            return;
-          }
-          if (!isPlayStageActive || isGameFinished) return;
-          if (e.key === 'Escape' || (!e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'p')) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (countdownTimer) {
-              setPausedState(true);
-            } else {
-              setPausedState(!isPaused);
-            }
-          }
-        };
-        window.addEventListener('keydown', menuKeyListener, true);
-        // Switching to another window must not cost the run.
-        awayListener = () => {
-          if (isPlayStageActive && !isGameFinished && (!isPaused || countdownTimer)) setPausedState(true);
-        };
-        window.addEventListener('blur', awayListener);
-      }
-
-      mountGameBody(meta, prefs);
-      if (breakOverNotified) showBreakOverBanner();
+      const key = `${meta.id}|${JSON.stringify(prefs)}`;
+      if (kept?.key !== key || since < 40) kept = { key, best: getHighScoreForDifficulty(meta.id, getScoreKeyForPrefs(meta.id, prefs)), label: scoreLabel(meta.id, prefs) };
+      return kept;
     }
 
-    function launchGame(gameId, { mode = 'pomodoro', skipIntro = false, skipMenu = false } = {}) {
-      cleanupActiveGame();
-      currentMode = mode === 'free' ? 'free' : 'pomodoro';
-      const meta = getGameMeta(gameId);
-      currentGameId = meta.id;
-      if (!isGameUnlocked(meta.id, kipLevel())) {
-        if (currentMode === 'free') openMenu();
-        else launchGame(pickRandomGameId(Math.random, kipLevel()), { mode, skipIntro, skipMenu });
+    function stepPlay(dt) {
+      if (panel === 'results') { results.age += dt; actor.update(dt); fx.update(dt); tally(dt); return; }
+      if (run.over) {
+        run.wait -= dt;
+        game.update(dt, true);
+        fx.update(dt);
+        actor.update(dt);
+        if (run.wait <= 0) showResults();
         return;
       }
-
-      const enterDestination = () => {
-        if (skipMenu) launchPlayStage(meta);
-        else renderGameMainMenu(meta);
-      };
-
-      if (skipIntro) {
-        enterDestination();
+      if (run.countdown > 0) {
+        const before = Math.ceil(run.countdown / 1000);
+        run.countdown -= dt;
+        const now = Math.ceil(run.countdown / 1000);
+        if (run.countdown <= 0) { audio.coin(); resume(); } else if (now !== before) audio.click();
         return;
       }
+      if (run.paused) return;
+      game.update(dt, false);
+      fx.update(dt);
+      actor.update(dt);
+    }
 
-      // Render destination underneath first so the fullscreen Kip CRT zoom dissolves cleanly into it
-      enterDestination();
-
-      let overlay = null;
-      if (typeof document !== 'undefined' && document.body) {
-        overlay = document.createElement('div');
-        overlay.id = 'kip-arcade-kip-zoom-overlay';
-        overlay.className = 'kip-arcade-kip-zoom-overlay';
-        overlay.innerHTML = `
-          <div class="kip-arcade-kip-zoom-stage">${buildKipZoomSvg(getCompanionContext())}</div>
-          <div class="kip-arcade-kip-zoom-caption mono">ENTERING KIP CRT · ${meta.shortTitle.toUpperCase()}</div>
-        `;
-        (hostEl || document.body).appendChild(overlay);
+    function tally(dt) {
+      const from = 260;
+      if (results.age > from && results.age < from + menus.TALLY_MS && results.score > 0) {
+        if (Math.floor((results.age - dt) / 60) !== Math.floor(results.age / 60)) audio.tally(Math.floor((results.age - from) / 60));
+      } else if (results.age >= from + menus.TALLY_MS && !results.sung) {
+        results.sung = true;
+        if (results.isNewBest) { audio.win(); actor.hop(130); fx.burst(screen.W / 2 + 46, screen.H / 2 - 50, 46, { colors: ['#ffc45c', '#fff6e0', '#ff8470', '#a9e6e2'], speed: 150, life: 1100, gravity: 120 }); } else if (results.score > 0) audio.coin();
       }
+    }
 
-      audio.boot();
-      introTimer = setTimeout(() => {
-        introTimer = null;
-        overlay?.remove();
-      }, 1550);
+    const playColors = () => game.colors || parts.titles.titleColors(meta.id);
+    function drawPlay(g) {
+      const colors = playColors();
+      const [ox, oy] = panel ? [0, 0] : fx.offset();
+      g.rect(0, 0, screen.W, screen.H, colors.edge);
+      g.x.save();
+      g.x.translate(ox, oy);
+      actor.away = panel === 'results';
+      game.draw(g);
+      actor.away = false;
+      if (panel !== 'results') fx.draw(g, screen.W, screen.H);
+      g.x.restore();
+      place(items);
+      const pause = items.find((it) => it.id === 'btn-arcade-pause');
+      if (panel !== 'results') menus.drawHud(g, screen, { score: run.score, best: run.best, colors, pause: run.over ? null : pause, paused: run.paused, extra: game.hudNote?.() || null });
+      if (panel === 'pause') menus.drawPause(g, screen, { items: items.filter((it) => it !== pause), colors, t: clock, hint: `${controlsFor(run.prefs)} Esc or P pauses, R restarts.` });
+      else if (run.countdown > 0) menus.drawCountdown(g, screen, Math.ceil(run.countdown / 1000), 1000 - (run.countdown % 1000), colors);
+      else if (panel === 'results') { menus.drawResults(g, screen, { items, r: results, colors, age: results.age, t: clock }); fx.draw(g, screen.W, screen.H); }
+    }
+
+    // ---------------------------------------------------------------- keys and the mouse
+    const NAV = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
+    const taken = (e) => { e.preventDefault?.(); e.stopPropagation?.(); };
+
+    function onKey(type, e) {
+      if (destroyed || e.ctrlKey || e.metaKey || e.altKey) return;
+      const code = e.code || '';
+      const key = String(e.key || '').toLowerCase();
+      const playing = scene === 'play' && !run.over && !panel;
+      if (type === 'up') {
+        if (playing || run?.countdown) game.key?.('up', code, e);
+        // a held Space would press the button it was let go on
+        if (code === 'Space') e.preventDefault?.();
+        return;
+      }
+      if (key === 'escape') { if (goBack()) taken(e); return; }
+      if (intro) { if (!e.repeat) { skipIntro(); taken(e); } return; }
+      if (scene === 'play') {
+        // R restarts from the pause screen or the results, so a mistyped key mid-run costs nothing.
+        if (key === 'r' && !e.repeat && (panel === 'pause' || panel === 'results')) { launchPlay(); taken(e); return; }
+        if (key === 'p' && !run.over) { if (!e.repeat) setPausedState(Boolean(run.countdown) || !run.paused); taken(e); return; }
+        if (playing) { if (game.key?.('down', code, e)) taken(e); return; }
+        if (!panel) return;
+      }
+      const row = panel === 'options' ? items.find((it) => it.id === screen.hot)?.row : null;
+      if (row && (code === 'ArrowLeft' || code === 'KeyA')) { change(row, -1); taken(e); return; }
+      if (row && (code === 'ArrowRight' || code === 'KeyD')) { change(row, 1); taken(e); return; }
+      if (NAV[code]) { screen.step(...NAV[code]); taken(e); return; }
+      if ((code === 'Enter' || code === 'NumpadEnter' || code === 'Space') && !e.repeat) { if (screen.hot) screen.button(screen.hot)?.el.click(); else screen.step(0, 1); taken(e); }
+    }
+
+    /** One step back. False when there is nowhere left to go, and the arcade may close. */
+    function goBack() {
+      if (intro) { skipIntro(); return true; }
+      if (panel === 'options') { audio.back(); closePanel(); return true; }
+      if (scene === 'play' && !run.over) { setPausedState(Boolean(run.countdown) || !run.paused); return true; }
+      if (scene === 'play') { if (panel === 'results') { audio.back(); backToTitle(); } return true; }
+      if (scene === 'title' && mode === 'free') { audio.back(); openMenu(); return true; }
+      return false;
+    }
+
+    function onPointer(type, x, y, e) {
+      if (destroyed) return;
+      if (intro) { if (type === 'down') skipIntro(); return; }
+      if (scene === 'play' && !run.over && !panel && !run.paused) { game.pointer?.(type, x, y, e); return; }
+      if (type === 'down' && scene === 'title' && !panel && title?.onKip(x, y, screen)) {
+        actor.hop(110);
+        actor.feel(pickOne(['happy', 'whee', 'star', 'cheeky', 'love']), 1500);
+        actor.say(pickOne(TITLE_LINES[meta.id]), 2600);
+        audio.jump();
+      }
+    }
+
+    // Switching to another window must not cost the run.
+    const onAway = () => { if (scene === 'play' && !run.over && (!run.paused || run.countdown)) setPausedState(true); };
+    root.addEventListener?.('blur', onAway);
+
+    // ---------------------------------------------------------------- from outside
+    function launchGame(gameId, { mode: how = 'pomodoro', skipIntro: noDive = false, skipMenu = false } = {}) {
+      mode = how === 'free' ? 'free' : 'pomodoro';
+      const next = getGameMeta(gameId);
+      if (!isGameUnlocked(next.id, kipLevel())) {
+        if (mode === 'free') openMenu();
+        else launchGame(pickRandomGameId(Math.random, kipLevel()), { mode, skipIntro: noDive, skipMenu });
+        return;
+      }
+      if (skipMenu) { meta = next; launchPlay(); } else openTitle(next, { dive: !noDive });
+    }
+
+    function destroy() {
+      if (destroyed) return;
+      clearScene();
+      destroyed = true;
+      root.removeEventListener?.('blur', onAway);
+      audio.close();
+      screen.destroy();
     }
 
     return {
       openMenu,
       launchGame,
-      destroy: cleanupActiveGame,
+      destroy,
       setPaused: setPausedState,
-      notifyBreakOver: () => {
-        breakOverNotified = true;
-        showBreakOverBanner();
-      },
+      notifyBreakOver,
+      syncFullscreen,
       getCurrentState: () => ({
-        currentMode,
-        currentGameId,
-        isPlaying: isPlayStageActive && !isGameFinished,
-        isPaused,
-        isCountingDown: Boolean(countdownTimer),
+        currentMode: mode,
+        currentGameId: meta?.id || null,
+        scene,
+        panel,
+        isPlaying: scene === 'play' && !run.over,
+        isPaused: Boolean(run?.paused),
+        isCountingDown: Boolean(run?.countdown > 0),
       }),
     };
   }
