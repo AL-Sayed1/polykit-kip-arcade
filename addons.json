@@ -25,6 +25,13 @@
       ],
       "versions": [
         {
+          "version": "1.0.2",
+          "polykit": "3.1.0",
+          "url": "https://github.com/AL-Sayed1/polykit-kip-arcade/releases/download/kip-arcade-v1.0.2/kip-arcade.pkaddon",
+          "sha256": "9432abe915bf5e922433d9d11faa3328e3507a6ed86589166cb59d2416c30c7b",
+          "size": 1468202
+        },
+        {
           "version": "1.0.1",
           "polykit": "3.1.0",
           "url": "https://github.com/AL-Sayed1/polykit-kip-arcade/releases/download/kip-arcade-v1.0.1/kip-arcade.pkaddon",
