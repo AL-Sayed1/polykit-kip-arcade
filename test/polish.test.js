@@ -3,14 +3,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { actor, catalog, screen, menus, text, songs, kipPixel } = require('./load.js')();
+const { actor, catalog, screen, menus, text, songs, kipPixel, deskScenes, bounceScenes, bounceLines } = require('./load.js')();
 
 test('everything the player reads is free of em and en dashes', () => {
   const audit = catalog.getArcadeTextAudit();
   assert.ok(audit.totalTexts >= 95);
   assert.equal(audit.emDashCount, 0);
   for (const { name } of Object.values(songs.LOFI_SONGS)) assert.doesNotMatch(name, /[\u2013\u2014]/);
-  for (const file of ['app/help.js', 'addon.json', 'listing.json']) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), /[\u2013\u2014]/, file);
+  const study = path.join(__dirname, '..', 'arcade', 'study');
+  const files = fs.readdirSync(study).filter((f) => f !== 'answerCheck.js').map((f) => `arcade/study/${f}`); // the copy of PolyKit's marking reads dashes in answers
+  for (const file of ['app/help.js', 'app/showcase.js', 'app/app.js', 'addon.json', 'listing.json', 'arcade/games/bounceBack.js', ...files]) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), /[\u2013\u2014]/, file);
 });
 
 test('the screen always has room for the 480 x 270 a game is drawn for', () => {
@@ -32,6 +34,43 @@ test('buttons stay on the screen and never lie over each other, at every size', 
       });
     }
   }
+});
+
+test('the buttons of the study games keep apart too', () => {
+  const D = deskScenes;
+  const B = bounceScenes;
+  const three = (at, n) => Array.from({ length: n }, (_, i) => at(i, n));
+  const screens = {
+    title: three(menus.titleLine, 6),
+    pause: three(menus.pauseLine, 7),
+    options: three(menus.optionRow, 4),
+    board: [...Array.from({ length: D.ROWS }, (_, i) => D.deckRow(i)), ...[0, 1, 2].map(D.optRow), D.startAt, D.backAt],
+    'board with more decks': [D.scrollAt(-1), D.scrollAt(1), D.optRow(0)],
+    'how to play': [0, 1, 2].map(D.howButton),
+    question: three(D.askAt, 2),
+    warning: three(B.warnAt, 3),
+    finds: three(B.pickAt, 3),
+    results: three(B.resultAt, 4),
+  };
+  for (const s of [{ W: 480, H: 270 }, { W: 640, H: 270 }, { W: 480, H: 360 }, { W: 640, H: 360 }]) {
+    for (const [name, list] of Object.entries(screens)) {
+      const boxes = list.map((at) => at(s));
+      boxes.forEach((b, i) => {
+        assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= s.W && b.y + b.h <= s.H, `${name} ${i} is off a ${s.W}x${s.H} screen`);
+        for (const o of boxes.slice(i + 1)) assert.ok(o.y >= b.y + b.h || b.y >= o.y + o.h || o.x >= b.x + b.w || b.x >= o.x + o.w, `${name} ${i} lies over another`);
+      });
+    }
+  }
+});
+
+test('what Kip says in the study games fits his bubble, and the tips fit their card', () => {
+  const { LINES, TIPS } = bounceLines;
+  for (const [key, lines] of Object.entries(LINES)) for (const line of lines) {
+    const rows = text.wrap(line, 74);
+    assert.ok(rows.length <= 5, `${key}: ${rows.length} rows: ${line}`);
+    for (const r of rows) assert.ok(text.width(r) <= 74, r);
+  }
+  for (const [id, { title, text: words }] of Object.entries(TIPS)) assert.ok(title.length <= 20 && words.length <= 100, id);
 });
 
 test('Kip has something to say when the break ends in any game, and it fits his bubble', () => {

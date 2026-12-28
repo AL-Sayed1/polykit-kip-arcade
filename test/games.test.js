@@ -25,6 +25,28 @@ test('five games, each with its difficulties, options, lines for Kip and a title
   assert.equal(new Set([0, 0.21, 0.45, 0.65, 0.95].map((r) => core.pickRandomGameId(() => r))).size, 5);
 });
 
+test('one study game, which is not one of the break games: no break draws it and it gives no Kip XP', () => {
+  assert.deepEqual(catalog.STUDY_GAMES.map((g) => g.id), ['bounce_back']);
+  const [{ id, title, tagline, controls }] = catalog.STUDY_GAMES;
+  assert.ok(title && tagline && controls);
+  assert.equal(catalog.GAMES.some((g) => g.id === id), false);
+  assert.equal(core.isGameUnlocked(id, 99), false, 'nothing a break could open');
+  for (let i = 0; i < 200; i += 1) assert.notEqual(core.pickRandomGameId(() => i / 200, 99), id);
+  const game = registry.getGameModule(id);
+  assert.equal(typeof game.create, 'function');
+  for (const name of [...game.pictures, ...parts.titles.titlePictures(id), 'title/study', 'title/forfun', 'title/decks', 'cabinet/bounce']) assert.ok(fs.existsSync(path.join(ADDON_ROOT, 'assets', `${name}.png`)), `${id} wants ${name}.png`);
+  const store = new Map();
+  parts.store = { get: (k) => (store.has(k) ? store.get(k) : null), set: (k, v) => store.set(k, v) };
+  try {
+    assert.equal(stats.recordGameResult(id, 900, 'stormy_full', { awardXp: false }).xpAwarded, 0);
+    stats.recordGameResult(id, 500, 'calm_short', { awardXp: false });
+    assert.deepEqual([stats.getHighScoreForDifficulty(id, 'stormy_full'), stats.getHighScoreForDifficulty(id, 'calm_short'), stats.getHighScoreForDifficulty(id, 'wild_full')], [900, 500, 0], 'a best score for every kind of night');
+    assert.equal(stats.loadArcadeStats().totalXpEarned, 0);
+  } finally {
+    delete parts.store;
+  }
+});
+
 test('scores and choices are kept per difficulty in the addon store; break games earn XP, free play none', () => {
   const store = new Map();
   parts.store = { get: (k) => (store.has(k) ? store.get(k) : null), set: (k, v) => store.set(k, v) };

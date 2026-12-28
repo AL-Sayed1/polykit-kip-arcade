@@ -1,5 +1,5 @@
 // Kip's Break Arcade addon: the "titles" Help demo, registered with api.help.registerShowcase(). The arcade's own code
-// draws its five title screens one after another, with Kip dressed as he is.
+// draws the title screens of its games one after another, with Kip dressed as he is.
 (function attachKipArcadeShowcase(root) {
   'use strict';
   const W = 480;
@@ -12,7 +12,7 @@
     const parts = root.KipArcadeParts;
     const { G, canvas } = parts.kipPixel;
     const { createTitle, titlePictures } = parts.titles;
-    const games = parts.catalog.GAMES.map((g) => g.id);
+    const games = [...parts.catalog.GAMES, ...parts.catalog.STUDY_GAMES].map((g) => g.id);
     host.innerHTML = '<canvas class="kip-arcade-demo" width="1440" height="900"></canvas>';
     const out = host.firstElementChild.getContext('2d');
     const buffer = canvas(W, H);

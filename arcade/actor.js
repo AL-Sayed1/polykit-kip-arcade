@@ -91,13 +91,13 @@
 
     glow() { return this.kip ? this.kip.glow() : '#ffc45c'; }
 
-    /** His words: at = { x, y } is the tail's tip, side 1 opens to the right. Over his head, or level with it (beside). */
+    /** His words: at = { x, y } is the tail's tip, side 1 opens to the right. Over his head, or level with it (beside). at.from: nothing left of it. */
     drawBubble(g, at, W, side = 1, beside = false) {
       if (!this.line || this.away) return;
       const { rows } = this.line;
       const w = Math.max(...rows.map((r) => width(r))) + 12;
       const h = rows.length * 10 + 7;
-      const x = clamp(beside ? (side > 0 ? at.x + 6 : at.x - w - 6) : side > 0 ? at.x - 8 : at.x - w + 8, 3, W - w - 3);
+      const x = clamp(beside ? (side > 0 ? at.x + 6 : at.x - w - 6) : side > 0 ? at.x - 8 : at.x - w + 8, at.from ?? 3, W - w - 3);
       const y = Math.max(3, beside ? at.y - (h >> 1) : at.y - h - 6);
       g.rr(x - 1, y - 1, w + 2, h + 3, 4, BUBBLE.edge);
       g.rr(x, y, w, h, 3, BUBBLE.paper);

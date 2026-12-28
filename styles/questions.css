@@ -1,0 +1,244 @@
+/* Bounce Back: how a question looks on the panel. The question itself is PolyKit's (core/questionPanel.js), the same as in
+   a study deck, and so are its class names. This file only dresses it, in three steps:
+
+   1. The colours and letters that every question type takes from PolyKit's tokens become the arcade's.
+   2. Plain things (buttons, fields, tables, code) are painted, whoever drew them. An addon's question gets its look here.
+   3. PolyKit's own parts that need more than that.
+
+   PolyKit's sizes are made for its own window, so its content is enlarged as a whole: var(--like) is how much, and one
+   painted pixel is then 1.5px in here. */
+
+.kip-arcade-question-host {
+  --u: 1.5px;
+  zoom: var(--like);
+
+  --font-sans: 'Kip Arcade', system-ui, sans-serif;
+  --font-serif: 'Kip Arcade', system-ui, sans-serif;
+  --font-display: 'Kip Arcade', system-ui, sans-serif;
+  --font-mono: 'Kip Arcade Code', 'Kip Arcade', monospace;
+  --text-primary: #fff3c4;
+  --text-secondary: #aecbd8;
+  --text-tertiary: #7496ab;
+  --accent: #ffb340;
+  --accent-hover: #ffd970;
+  --accent-soft: #4a3320;
+  --accent-on: #2f1c22;
+  --bg-app: #0b1a30;
+  --bg-card: #0b1a30;
+  --bg-card-subtle: #0a1526;
+  --bg-elevated: #17375a;
+  --bg-hover: #1d4269;
+  --bg-input: #060d1a;
+  --bg-segment: #060d1a;
+  --bg-segment-active: #17375a;
+  --border-hairline: #1d4269;
+  --border-strong: #35607f;
+  --green: #45ceb4;
+  --green-fg: #45ceb4;
+  --green-soft: #0f3b42;
+  --red: #ff8470;
+  --red-fg: #ff8470;
+  --red-soft: #43212b;
+  --amber: #ffb340;
+  --amber-soft: #3a2a24;
+  --blue: #7ab4d0;
+  --blue-soft: #17375a;
+  --ai: #f5a3d4;
+  --ai-soft: #3a2342;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --code-bg: #060d1a;
+  --code-gutter: #4a6d86;
+  --code-caret: #ffb340;
+  --code-selection: #35607f;
+  --code-bracket-bg: #35607f;
+  --code-kw: #f5a3d4;
+  --code-type: #ffd970;
+  --code-lit: #ffb340;
+  --code-str: #45ceb4;
+  --code-num: #ffb340;
+  --code-fn: #7ab4d0;
+  --code-op: #aecbd8;
+  --code-com: #7496ab;
+
+  accent-color: #ffb340;
+  color: var(--text-primary);
+  font: 400 15px / 18px var(--font-sans);
+  -webkit-font-smoothing: auto;
+}
+
+/* ---------------------------------------------------------------- plain things, whoever drew them */
+.kip-arcade-question-host *:not(svg *, pre, pre *, code, code *, kbd, samp, .mono, [class*="code"], [class*="code"] *) { font-family: var(--font-sans) !important; }
+.kip-arcade-question-host *:not(svg *) {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  font-size: 15px !important;
+  font-weight: 400 !important;
+  font-style: normal !important;
+  letter-spacing: 0 !important;
+  transition: none !important;
+  image-rendering: pixelated;
+}
+.kip-arcade-question-host :is(strong, b, th) { color: #ffd970; }
+.kip-arcade-question-host svg text { font-family: var(--font-sans); }
+.kip-arcade-question-host ::selection { background: #35607f; color: #fff3c4; }
+.kip-arcade-question-host *::-webkit-scrollbar { width: 7.5px; height: 7.5px; }
+.kip-arcade-question-host *::-webkit-scrollbar-track { background: #040811; }
+.kip-arcade-question-host *::-webkit-scrollbar-thumb { background: #4a6d86; border: 1.5px solid #040811; }
+.kip-arcade-question-host *::-webkit-scrollbar-corner { background: #040811; }
+
+.kip-arcade-question-host button {
+  --key: url('../assets/bounce/keydark.png');
+  flex: 0 1 auto;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  gap: 6px;
+  padding: 0 6px;
+  border: solid transparent !important;
+  border-width: 9px 9px 13.5px !important;
+  border-image: var(--key) 6 6 9 fill / 9px 9px 13.5px stretch !important;
+  background: none !important;
+  color: var(--text-secondary) !important;
+  font-family: var(--font-sans);
+  line-height: 15px !important;
+  text-shadow: none;
+  white-space: normal;
+  opacity: 1;
+}
+.kip-arcade-question-host button:is(:hover, :focus-visible):not(:disabled) { --key: url('../assets/bounce/keydarkhot.png'); color: #fff3c4 !important; }
+.kip-arcade-question-host button:active:not(:disabled) { transform: translateY(1.5px); }
+.kip-arcade-question-host button:disabled { opacity: 0.4; cursor: default; }
+.kip-arcade-question-host button[class*="primary"] { --key: url('../assets/bounce/keygold.png'); color: #2f1c22 !important; }
+.kip-arcade-question-host button[class*="primary"]:is(:hover, :focus-visible):not(:disabled) { --key: url('../assets/bounce/keygoldhot.png'); color: #2f1c22 !important; }
+.kip-arcade-question-host button:is([aria-pressed="true"], .is-selected, .is-active) { --key: url('../assets/bounce/keyamber.png'); color: #fff3c4 !important; }
+.kip-arcade-question-host button:is([aria-pressed="true"], .is-selected, .is-active):is(:hover, :focus-visible):not(:disabled) { --key: url('../assets/bounce/keyamberhot.png'); }
+/* Marked: right and wrong, on whatever kind of key it is. */
+.kip-arcade-question-host button.is-correct { --key: url('../assets/bounce/keygreen.png') !important; color: #fff3c4 !important; }
+.kip-arcade-question-host button.is-wrong { --key: url('../assets/bounce/keyred.png') !important; color: #fff3c4 !important; }
+
+.kip-arcade-question-host :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea):not([class*="code"]) {
+  box-sizing: border-box;
+  min-height: 33px;
+  padding: 0 6px;
+  border: 6px solid transparent !important;
+  border-image: url('../assets/bounce/field.png') 4 fill / 6px stretch !important;
+  background: none !important;
+  outline: none !important;
+  color: #ffffff;
+  caret-color: #ffb340;
+  font-family: var(--font-sans);
+  line-height: 21px;
+  opacity: 1;
+}
+.kip-arcade-question .kip-arcade-question-host textarea:not([class*="code"]) { padding: 3px 6px; line-height: 19.5px; resize: none; }
+.kip-arcade-question-host ::placeholder { color: #4a6d86; opacity: 1; }
+.kip-arcade-question-host input[type="number"] { appearance: textfield; }
+.kip-arcade-question-host input::-webkit-inner-spin-button { display: none; }
+.kip-arcade-question .kip-arcade-question-host select:not([class*="code"]) { appearance: none; padding-right: 21px; cursor: pointer; }
+.kip-arcade-question .kip-arcade-question-host select:not([class*="code"]):not(:disabled) { border-image-source: url('../assets/bounce/fieldmore.png') !important; border-image-slice: 4 13 4 4 fill !important; border-image-width: 6px 19.5px 6px 6px !important; }
+.kip-arcade-question-host option { background: #0b1a30; color: #fff3c4; }
+/* Its list too, where the browser lets a page draw it. */
+@supports (appearance: base-select) {
+  .kip-arcade-question-host :is(select, ::picker(select)) { appearance: base-select; }
+  .kip-arcade-question-host select { display: inline-flex; align-items: center; }
+  .kip-arcade-question-host select::picker-icon { display: none; }
+  .kip-arcade-question-host ::picker(select) { margin: 1.5px 0; padding: 3px; border: 1.5px solid #4a6d86; border-radius: 0; background: #0b1a30; box-shadow: none; }
+  .kip-arcade-question-host option { min-height: 24px; padding: 0 6px; font: 400 15px / 24px var(--font-sans); }
+  .kip-arcade-question-host option:is(:hover, :focus-visible) { background: #1d4269; outline: none; }
+  .kip-arcade-question-host option::checkmark { color: #ffb340; }
+}
+.kip-arcade-question-host :is(input, select, textarea):focus { filter: brightness(1.35); }
+.kip-arcade-question .kip-arcade-question-host :is(input, select, textarea).is-correct:not([class*="code"]) { color: #45ceb4; }
+.kip-arcade-question .kip-arcade-question-host :is(input, select, textarea).is-wrong:not([class*="code"]) { color: #ff8470; }
+.kip-arcade-question-host :is(input[type="checkbox"], input[type="radio"]) {
+  appearance: none;
+  flex: none;
+  width: 16.5px;
+  height: 16.5px;
+  margin: 1.5px 0 0;
+  background: url('../assets/bounce/ticks.png') 0 0 / 33px 16.5px no-repeat;
+  outline: none;
+  cursor: pointer;
+}
+.kip-arcade-question-host :is(input[type="checkbox"], input[type="radio"]):checked { background-position: -16.5px 0; }
+.kip-arcade-question-host :is(input[type="checkbox"], input[type="radio"]):focus-visible { filter: brightness(1.4); }
+/* Whatever else the keys can reach. */
+.kip-arcade-question-host [tabindex="0"]:focus-visible { outline: 1.5px solid #ffb340 !important; outline-offset: 1.5px; }
+
+.kip-arcade-question-host :is(pre, code, kbd, samp, .mono):not(button *) { font-family: var(--font-mono); }
+.kip-arcade-question-host kbd { padding: 0 3px; border: 1.5px solid #35607f; background: #17375a; color: #ffffff; }
+.kip-arcade-question-host table { border-collapse: collapse; }
+/* A slider and a bar */
+.kip-arcade-question-host input[type="range"] { appearance: none; width: 150px; height: 18px; background: linear-gradient(#35607f, #35607f) center / 100% 3px no-repeat; outline: none; vertical-align: middle; }
+.kip-arcade-question-host input[type="range"]::-webkit-slider-thumb { appearance: none; width: 9px; height: 18px; border: 1.5px solid #040811; background: #ffb340; }
+.kip-arcade-question-host input[type="range"]:focus-visible::-webkit-slider-thumb { background: #fff3c4; }
+.kip-arcade-question-host :is(progress, meter) { appearance: none; height: 9px; border: 1.5px solid #35607f; background: #060d1a; }
+.kip-arcade-question-host progress::-webkit-progress-bar { background: #060d1a; }
+.kip-arcade-question-host progress::-webkit-progress-value { background: #ffb340; }
+.kip-arcade-question-host a { color: #7ab4d0; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.kip-arcade-question-host a:is(:hover, :focus-visible) { color: #ffd970; outline: none; }
+.kip-arcade-question-host hr { border: 0; border-top: 1.5px solid #1d4269; }
+.kip-arcade-question-host img { max-width: 100%; }
+
+/* ---------------------------------------------------------------- PolyKit's question panel */
+.kip-arcade-question-host .study-question-panel { gap: 12px; container-type: normal; }
+.kip-arcade-question-host .study-qp-question { gap: 12px; }
+.kip-arcade-question-host .study-qp-head { display: none; } /* the panel has a head of its own */
+.kip-arcade-question-host :is(.study-prompt-text, .study-prompt-rich) { padding-top: 6px; line-height: 21px; text-wrap: pretty; }
+.kip-arcade-question-host [style*="line-height"] { line-height: 21px !important; }
+.kip-arcade-question-host .wrap-flex { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.kip-arcade-question-host .pill { padding: 1.5px 6px; border: 1.5px solid #35607f; background: #17375a; color: #fff3c4; }
+
+/* The answer comes with the wire over it, and the bulb beside it. */
+.kip-arcade-question-host .study-feedback-box:not(.hidden) { padding: 13.5px 0 0; border: 0; background: url('../assets/bounce/wire.png') 0 0 / 36px 9px repeat-x; line-height: 19.5px; color: #ffd970; }
+.kip-arcade-question-host .study-feedback-box strong { color: var(--said, #aecbd8); }
+
+/* One of several */
+.kip-arcade-question-host #study-mcq-list { display: grid !important; grid-template-columns: 1fr 1fr; gap: 4.5px 6px !important; }
+.is-wide .kip-arcade-question-host #study-mcq-list { grid-template-columns: 1fr; }
+.kip-arcade-question-host .study-mcq-opt { --key: url('../assets/bounce/keysteel.png'); gap: 3px !important; align-items: center; min-height: 34.5px; padding: 0 3px !important; color: #fff3c4 !important; text-align: start; }
+.kip-arcade-question-host .study-mcq-opt:is(:hover, :focus-visible):not(:disabled) { --key: url('../assets/bounce/keysteelhot.png'); }
+.kip-arcade-question-host .study-mcq-opt > .mono { min-width: 16px !important; color: #ffb340; font-family: var(--font-sans); }
+.kip-arcade-question-host .study-mcq-opt.is-selected { --key: url('../assets/bounce/keyamber.png'); }
+[data-verdict] .kip-arcade-question-host .study-mcq-opt { pointer-events: none; }
+[data-verdict] .kip-arcade-question-host .study-mcq-opt:not(.is-correct, .is-wrong) { opacity: 0.4; }
+
+/* In order, in pairs */
+.kip-arcade-question-host .study-order-row { display: flex; align-items: center; gap: 9px; padding: 0 6px 0 9px; min-height: 33px; border: 1.5px solid #35607f; background: #12294a; }
+.kip-arcade-question-host .study-order-num { background: none; color: #ffb340; }
+.kip-arcade-question-host .study-order-row button { margin: -1.5px 0 -4.5px; padding: 0 1.5px; }
+.kip-arcade-question-host .study-match-row { padding: 0 0 0 9px; border: 1.5px solid #35607f; background: #12294a; }
+
+/* Words in a text */
+.kip-arcade-question-host .study-cloze-body { padding: 0; border: 0; background: none; line-height: 36px; }
+.kip-arcade-question-host :is(.study-cloze-input, .study-cloze-select) { width: 105px; margin: 0 1.5px; vertical-align: middle; }
+.kip-arcade-question-host .study-cloze-select { width: auto; max-width: 150px; }
+.kip-arcade-question-host .study-dd-tray { display: flex; flex-wrap: wrap; gap: 4.5px; padding: 6px; border: 1.5px dashed #35607f; background: none; }
+
+/* A picture to put things on: small enough to stay in sight together with the things. */
+.kip-arcade-question-host .study-canvas-img { max-height: 168px; }
+.kip-arcade-question-host .study-diagram-topbar { padding: 3px 6px; }
+.kip-arcade-question-host .study-diagram-body { padding: 6px; }
+
+/* A flashcard */
+.kip-arcade-question-host .study-flashcard-box { min-height: 0; padding: 12px; border: 1.5px dashed #35607f; background: #0a1526; }
+.kip-arcade-question-host #study-fc-answer { color: #ffd970; }
+
+/* The game knows how the card went and gives PolyKit the rating itself (study/sheet.js), so its bar is not shown. */
+.kip-arcade-question-host .study-fsrs-rating-bar { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .kip-arcade-question-host * { animation: none !important; }
+}
+
+/* ---------------------------------------------------------------- a dialog over the page: PolyKit's large picture */
+.kip-arcade-question-host.is-over { background: rgba(4, 8, 17, 0.88); backdrop-filter: none; }
+.kip-arcade-question-host.is-over [aria-modal="true"] { max-width: 100%; max-height: 100%; }
+.kip-arcade-question-host .study-zoom-panel { width: calc(94vw / var(--like)); height: calc(92vh / var(--like)); border: solid transparent; border-width: 24px; border-image: url('../assets/bounce/panel.png') 16 fill / 24px stretch; background: none; }
+.kip-arcade-question-host :is(.study-zoom-toolbar, .study-zoom-stage) { background: none; }
+.kip-arcade-question-host .study-zoom-toolbar { padding: 0 3px 9px; border-bottom: 1.5px solid #1d4269; }
+.kip-arcade-question-host .study-zoom-toolbar .mono { min-width: 42px !important; }
+.kip-arcade-question-host .study-zoom-stage { padding: 9px; }
+.kip-arcade-question-host .study-zoom-canvas { padding: 0; border: 1.5px solid #35607f; }

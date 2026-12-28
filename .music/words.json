@@ -33,5 +33,10 @@
   "seed": 2921937344,
   "words": [ "fig", "licorice", "laundromat", "hoodie", "simmer", "hourglass", "cider", "tentacle", "spotlight", "gauze", "typewriter", "whirr"
  ]
+ },
+ "bounce": {
+  "seed": 2532055883,
+  "words": [ "bake", "tug", "billow", "rug", "haystack", "lunchbox", "napkin", "tongue", "dustpan", "trivet", "gasket", "submarine"
+ ]
  }
 }

@@ -63,7 +63,8 @@
    * Draws a line. o: { size: 'm' | 's', color, edge (outline colour), align: 'l' | 'c' | 'r', gap, scale }. Returns its width.
    */
   function draw(g, x, y, text, { size = 'm', color = '#fff6e0', edge = null, align = 'l', gap = 1, scale = 1 } = {}) {
-    const s = size === 's' ? String(text).toUpperCase() : String(text);
+    // The small x is a times sign (x3); between letters it is an X like any other.
+    const s = size === 's' ? String(text).toUpperCase() : String(text).replace(/(?<=[a-z])x|x(?=[a-z])/gi, 'X');
     const w = width(s, size, gap) * scale;
     const at = align === 'c' ? x - Math.round(w / 2) : align === 'r' ? x - w : x;
     const pic = strip(s, { size, color, edge, gap });

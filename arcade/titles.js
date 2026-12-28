@@ -230,6 +230,9 @@
     },
   };
 
+  /** A scene that comes with its game (study/bounceTitle.js). */
+  function addScene(id, scene) { SCENES[id] = scene; }
+
   function ringAt(g, cx, cy, r, color) {
     const n = Math.round(r * 5);
     for (let i = 0; i < n; i += 1) g.px(cx + Math.cos((i / n) * TAU) * r, cy + Math.sin((i / n) * TAU) * r, color);
@@ -294,8 +297,8 @@
         const o = anchors(screen, def.skyRight);
         def.update(still() ? 0 : dt, o, { actor, audio, fx, t });
         if (Math.floor((t - dt) / 9000) !== Math.floor(t / 9000)) actor.feel(['smile', 'wink', 'star', 'cheeky', 'happy'][Math.floor(rnd(0, 5))], 1800);
-        def.eye = screen.pointer;
-        actor.lookAt(screen.pointer.x, screen.pointer.y);
+        def.eye = def.watch?.(o) || screen.pointer; // what he follows: something in the scene, or the pointer
+        actor.lookAt(def.eye.x, def.eye.y);
         actor.update(dt);
         fx.update(dt);
       },
@@ -346,7 +349,7 @@
   }
 
   const wanted = (id) => (SCENES[id]?.rightFrames ? TITLE[id].flatMap((n, i) => (i === 1 ? [1, 2, 3].map((q) => n + q) : [n])) : TITLE[id] || []);
-  const api = { createTitle, smallTitle, titlePictures: wanted, titleColors: (id) => SCENES[id].colors };
+  const api = { createTitle, addScene, smallTitle, titlePictures: wanted, titleColors: (id) => SCENES[id].colors };
   parts.titles = api;
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

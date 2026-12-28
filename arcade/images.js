@@ -11,6 +11,7 @@
     signal_untangle: ['title/signal_sky', 'title/signal_heap', 'title/signal_near', 'logo/signal'],
     late_lecture: ['title/lecture_sky', 'title/lecture_hill', 'title/lecture_near', 'logo/lecture'],
     lofi_tapper: ['title/lofi_sky', 'title/lofi_tower', 'title/lofi_near', 'logo/lofi'],
+    bounce_back: ['title/bounce_sky', 'title/bounce_tower', 'title/bounce_near', 'title/bounce_wires', 'title/bounce_horn', 'bounce/city', 'bounce/citylit', 'bounce/large', 'bounce/spark', 'logo/bounce'],
   };
 
   const images = new Map();

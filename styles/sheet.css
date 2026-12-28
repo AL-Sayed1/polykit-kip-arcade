@@ -1,0 +1,272 @@
+/* Bounce Back: the panel a question stands on (arcade/study/sheet.js). Every length is in --u, one painted pixel, and
+   every picture is cut from assets/bounce. A font size of 10u puts one pixel of a letter on one pixel of the picture: its
+   letters then stand (line height / 2 + 4u) below the top of their line. */
+
+@font-face { font-family: 'Kip Arcade'; src: url('../fonts/kip-arcade.ttf') format('truetype'); font-display: block; }
+@font-face { font-family: 'Kip Arcade Code'; src: url('../fonts/kip-arcade-code.ttf') format('truetype'); font-display: block; }
+@font-face { font-family: 'Kip Arcade Small'; src: url('../fonts/kip-arcade-small.ttf') format('truetype'); font-display: block; }
+
+.kip-arcade-question {
+  --u: 3px;
+  --chain: 60px;
+  --text: #fff3c4;
+  --soft: #aecbd8;
+  --dim: #7496ab;
+  --hot: #ffb340;
+  --good: #45ceb4;
+  --edge: #040811;
+
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  border: calc(16 * var(--u)) solid transparent;
+  border-image: url('../assets/bounce/panel.png') 16 fill / calc(16 * var(--u)) stretch;
+  image-rendering: pixelated;
+  transform-origin: 0 0;
+  will-change: transform; /* keeps the letters free of coloured edges */
+  color: var(--text);
+  font: 400 calc(10 * var(--u)) / 1.2 'Kip Arcade', system-ui, sans-serif;
+  font-synthesis: none;
+  font-kerning: none;
+  text-align: start;
+  overflow-wrap: anywhere;
+  user-select: text;
+  touch-action: auto;
+}
+.kip-arcade-question[hidden], .kip-arcade-question [hidden] { display: none; }
+.kip-arcade-question:focus { outline: none; }
+.kip-arcade-question :is(p, h2, ol, header) { margin: 0; padding: 0; font: inherit; }
+
+/* The two chains, each with the shackle it ends in. */
+.kip-arcade-question::before, .kip-arcade-question::after {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + 13 * var(--u));
+  width: calc(13 * var(--u));
+  height: calc(var(--chain) + 3 * var(--u));
+  background:
+    url('../assets/bounce/shackle.png') bottom / calc(13 * var(--u)) calc(9 * var(--u)) no-repeat,
+    url('../assets/bounce/chain.png') center bottom calc(6 * var(--u)) / calc(7 * var(--u)) calc(10 * var(--u)) repeat-y;
+  background-clip: border-box;
+  pointer-events: none;
+}
+.kip-arcade-question::before { left: calc(14 * var(--u)); }
+.kip-arcade-question::after { right: calc(14 * var(--u)); }
+
+.kip-arcade-question.is-coming { animation: kip-arcade-panel-down 0.3s steps(12) backwards; }
+.kip-arcade-question.is-leaving { animation: kip-arcade-panel-up 0.19s steps(8) forwards; pointer-events: none; }
+.kip-arcade-question.is-settled { animation: none; transition: transform 0.12s steps(5); }
+@keyframes kip-arcade-panel-down { 0% { translate: 0 -110vh; } 62% { translate: 0 calc(7 * var(--u)); } 82% { translate: 0 calc(-2 * var(--u)); } 100% { translate: none; } }
+@keyframes kip-arcade-panel-up { to { translate: 0 -110vh; } }
+
+/* ---------------------------------------------------------------- what is on it */
+/* The name of the card stays in sight while a long one is scrolled. */
+.kip-arcade-question-head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: calc(3 * var(--u)) calc(7 * var(--u)); }
+.kip-arcade-question-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  margin: calc(3 * var(--u)) calc(-3 * var(--u)) calc(-4 * var(--u));
+  padding: calc(2 * var(--u)) calc(6 * var(--u)) calc(6 * var(--u));
+}
+.kip-arcade-question-body::-webkit-scrollbar { width: calc(6 * var(--u)); }
+.kip-arcade-question-body::-webkit-scrollbar-track { background: var(--edge); }
+.kip-arcade-question-body::-webkit-scrollbar-thumb { background: #4a6d86; border: solid var(--edge); border-width: var(--u); box-shadow: inset var(--u) var(--u) 0 #7496ab; }
+
+.kip-arcade-question :is(.kip-arcade-question-plate, .kip-arcade-question-label) { text-transform: uppercase; }
+.kip-arcade-question .kip-arcade-question-plate {
+  box-sizing: content-box;
+  border: solid transparent;
+  border-width: calc(4 * var(--u));
+  border-image: url('../assets/bounce/plate.png') 4 fill / calc(4 * var(--u)) stretch;
+  padding: 0 calc(3 * var(--u)) 0 calc(4 * var(--u));
+  height: calc(7 * var(--u));
+  line-height: calc(6 * var(--u));
+  color: var(--hot);
+}
+.kip-arcade-question :is(.kip-arcade-question-note, .kip-arcade-question-deck, .kip-arcade-question-key, .kip-arcade-question-row-tag) { font-family: 'Kip Arcade Small', 'Kip Arcade', sans-serif; line-height: calc(8 * var(--u)); text-transform: uppercase; }
+.kip-arcade-question-note.is-back { color: #ffd970; }
+.kip-arcade-question-note.is-heavy { color: var(--hot); }
+.kip-arcade-question-deck { margin-inline-start: auto; color: var(--dim); }
+.kip-arcade-question :is(.kip-arcade-question-front, .kip-arcade-question-wait) { padding-top: calc(5 * var(--u)); line-height: calc(14 * var(--u)); text-wrap: pretty; white-space: pre-line; }
+.kip-arcade-question-answer::before { content: ''; display: block; height: calc(6 * var(--u)); margin: calc(6 * var(--u)) calc(-6 * var(--u)) calc(5 * var(--u)); background: url('../assets/bounce/wire.png') 0 0 / calc(24 * var(--u)) calc(6 * var(--u)) repeat-x; }
+.kip-arcade-question .kip-arcade-question-back { color: #ffd970; line-height: calc(14 * var(--u)); text-wrap: pretty; }
+.kip-arcade-question .kip-arcade-question-more { padding-top: calc(3 * var(--u)); color: var(--soft); line-height: calc(12 * var(--u)); text-wrap: pretty; }
+.kip-arcade-question .kip-arcade-question-hint { padding-top: calc(5 * var(--u)); color: var(--dim); line-height: calc(12 * var(--u)); text-wrap: pretty; }
+
+
+/* ---------------------------------------------------------------- the keys */
+.kip-arcade-question-bar { flex: none; display: flex; gap: calc(4 * var(--u)); margin: calc(4 * var(--u)) calc(1 * var(--u)) calc(-3 * var(--u)); }
+.kip-arcade-question-bar:empty { display: none; }
+.is-long .kip-arcade-question-bar { padding-top: calc(4 * var(--u)); border-top: var(--u) solid #1d4269; }
+.kip-arcade-question .kip-arcade-question-btn {
+  --key: url('../assets/bounce/keygold.png');
+  flex: 1 1 0;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6 * var(--u));
+  height: calc(28 * var(--u));
+  margin: 0;
+  padding: 0;
+  border: solid transparent;
+  border-width: calc(6 * var(--u)) calc(6 * var(--u)) calc(9 * var(--u));
+  border-image: var(--key) 6 6 9 fill / calc(6 * var(--u)) calc(6 * var(--u)) calc(9 * var(--u)) stretch;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  line-height: calc(8 * var(--u));
+  text-shadow: 0 var(--u) 0 var(--edge), var(--u) 0 0 var(--edge), calc(-1 * var(--u)) 0 0 var(--edge), 0 calc(-1 * var(--u)) 0 var(--edge);
+  cursor: pointer;
+}
+.kip-arcade-question .kip-arcade-question-btn:focus { outline: none; }
+.kip-arcade-question .kip-arcade-question-btn:active { transform: translateY(var(--u)); }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-reveal { color: #2f1c22; text-shadow: none; }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-reveal:is(:hover, :focus-visible) { --key: url('../assets/bounce/keygoldhot.png'); }
+.kip-arcade-question-key {
+  box-sizing: content-box;
+  border: solid transparent;
+  border-width: calc(3 * var(--u)) calc(3 * var(--u)) calc(4 * var(--u));
+  border-image: url('../assets/bounce/cap.png') 3 3 4 fill / calc(3 * var(--u)) calc(3 * var(--u)) calc(4 * var(--u)) stretch;
+  height: calc(5 * var(--u));
+  margin: calc(-2 * var(--u)) 0;
+  padding: 0 0 0 var(--u);
+  color: #ffffff;
+  text-shadow: none;
+}
+.kip-arcade-question .kip-arcade-question-reveal .kip-arcade-question-key { line-height: calc(2 * var(--u)); }
+.kip-arcade-question-rate[data-verdict="missed"] { --key: url('../assets/bounce/keyred.png'); --mark: 0; }
+.kip-arcade-question-rate[data-verdict="partly"] { --key: url('../assets/bounce/keyamber.png'); --mark: -22; }
+.kip-arcade-question-rate[data-verdict="right"] { --key: url('../assets/bounce/keygreen.png'); --mark: -44; }
+.kip-arcade-question-rate[data-verdict="missed"]:is(:hover, :focus-visible) { --key: url('../assets/bounce/keyredhot.png'); }
+.kip-arcade-question-rate[data-verdict="partly"]:is(:hover, :focus-visible) { --key: url('../assets/bounce/keyamberhot.png'); }
+.kip-arcade-question-rate[data-verdict="right"]:is(:hover, :focus-visible) { --key: url('../assets/bounce/keygreenhot.png'); }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-rate { display: grid; grid-template: calc(11 * var(--u)) calc(11 * var(--u)) / calc(22 * var(--u)) auto; justify-content: center; align-content: center; gap: 0 calc(4 * var(--u)); }
+.kip-arcade-question-rate::before { content: ''; grid-row: 1 / 3; width: calc(22 * var(--u)); height: calc(22 * var(--u)); background: url('../assets/bounce/marks.png') calc(var(--mark) * var(--u)) 0 / calc(66 * var(--u)) calc(22 * var(--u)) no-repeat; }
+.kip-arcade-question-rate .kip-arcade-question-label { align-self: end; }
+.kip-arcade-question .kip-arcade-question-rate .kip-arcade-question-key { justify-self: start; align-self: start; height: auto; margin: calc(-1 * var(--u)) 0 0; padding: 0; border: 0; line-height: calc(8 * var(--u)); color: var(--text); opacity: 0.75; }
+
+/* ---------------------------------------------------------------- ways to answer */
+.kip-arcade-question-options { display: grid; grid-template-columns: 1fr 1fr; gap: calc(3 * var(--u)) calc(4 * var(--u)); padding-top: calc(8 * var(--u)); margin: 0 calc(-3 * var(--u)); }
+.kip-arcade-question-options.is-wide { grid-template-columns: 1fr; }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-option { --key: url('../assets/bounce/keysteel.png'); justify-content: flex-start; height: auto; min-height: calc(23 * var(--u)); gap: calc(5 * var(--u)); text-align: start; }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-option:is(:hover, :focus-visible) { --key: url('../assets/bounce/keysteelhot.png'); }
+.kip-arcade-question .kip-arcade-question-option .kip-arcade-question-key { flex: none; margin: calc(-3 * var(--u)) 0 calc(-2 * var(--u)) calc(-1 * var(--u)); line-height: calc(2 * var(--u)); }
+.kip-arcade-question .kip-arcade-question-option .kip-arcade-question-label { flex: 1; text-transform: none; line-height: calc(10 * var(--u)); margin: calc(-1 * var(--u)) 0; }
+.kip-arcade-question-place { flex: none; min-width: calc(16 * var(--u)); text-align: end; color: #ffd970; }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-option.is-picked { --key: url('../assets/bounce/keyamber.png'); }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-option.is-picked:is(:hover, :focus-visible) { --key: url('../assets/bounce/keyamberhot.png'); }
+.kip-arcade-question .kip-arcade-question-btn:disabled { cursor: default; }
+.kip-arcade-question .kip-arcade-question-btn:disabled:active { transform: none; }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-option.is-right:disabled { --key: url('../assets/bounce/keygreen.png'); }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-option.is-wrong:disabled { --key: url('../assets/bounce/keyred.png'); }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-option.is-out:disabled { opacity: 0.4; }
+
+.kip-arcade-question .kip-arcade-question-field {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% + 6 * var(--u));
+  height: calc(24 * var(--u));
+  margin: calc(8 * var(--u)) calc(-3 * var(--u)) 0;
+  padding: 0 calc(4 * var(--u));
+  border: calc(4 * var(--u)) solid transparent;
+  border-image: var(--key, url('../assets/bounce/field.png')) 4 fill / calc(4 * var(--u)) stretch;
+  border-radius: 0;
+  background: none;
+  outline: none;
+  color: #ffffff;
+  caret-color: var(--hot);
+  caret-shape: block;
+  font: inherit;
+  line-height: calc(14 * var(--u));
+}
+.kip-arcade-question-field::placeholder { color: #4a6d86; opacity: 1; }
+.kip-arcade-question-field.is-right { color: var(--good); }
+.kip-arcade-question-field.is-wrong { color: #ff8470; }
+
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-small { --key: url('../assets/bounce/keydark.png'); color: var(--soft); }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-small:is(:hover, :focus-visible) { --key: url('../assets/bounce/keydarkhot.png'); color: var(--text); }
+.kip-arcade-question .kip-arcade-question-small .kip-arcade-question-key { line-height: calc(2 * var(--u)); }
+.kip-arcade-question-key:empty { display: none; }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-reveal:disabled { opacity: 0.35; }
+
+/* What came of it: the bulb, a word, the answer. */
+.kip-arcade-question-answer[data-verdict] { position: relative; padding-left: calc(30 * var(--u)); min-height: calc(40 * var(--u)); }
+.kip-arcade-question-answer[data-verdict]::before { margin-left: calc(-36 * var(--u)); }
+.kip-arcade-question-answer[data-verdict]::after { content: ''; position: absolute; left: 0; top: calc(17 * var(--u)); width: calc(22 * var(--u)); height: calc(22 * var(--u)); background: url('../assets/bounce/marks.png') calc(var(--mark) * var(--u)) 0 / calc(66 * var(--u)) calc(22 * var(--u)) no-repeat; }
+.kip-arcade-question-answer[data-verdict="missed"] { --mark: 0; --said: #ff8470; }
+.kip-arcade-question-answer[data-verdict="partly"] { --mark: -22; --said: var(--hot); }
+.kip-arcade-question-answer[data-verdict="right"] { --mark: -44; --said: var(--good); }
+.kip-arcade-question .kip-arcade-question-verdict { color: var(--said); text-transform: uppercase; line-height: calc(12 * var(--u)); }
+.kip-arcade-question .kip-arcade-question-verdict:last-child { padding-top: calc(8 * var(--u)); }
+
+/* ---------------------------------------------------------------- gaps: in a text, beside a name, on a picture */
+.kip-arcade-question .kip-arcade-question-text { padding-top: calc(5 * var(--u)); line-height: calc(24 * var(--u)); white-space: pre-line; }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-gap {
+  --key: url('../assets/bounce/field.png');
+  flex: none;
+  display: inline-flex;
+  vertical-align: middle;
+  height: calc(18 * var(--u));
+  min-width: calc(30 * var(--u));
+  margin: calc(-2 * var(--u)) calc(1 * var(--u)) 0;
+  padding: 0 calc(4 * var(--u));
+  border-width: calc(4 * var(--u));
+  border-image: var(--key) 4 fill / calc(4 * var(--u)) stretch;
+  color: var(--dim);
+}
+.kip-arcade-question .kip-arcade-question-gap.is-filled { color: #ffffff; }
+.kip-arcade-question .is-lit:is(.kip-arcade-question-gap, .kip-arcade-question-field) { --key: url('../assets/bounce/fieldlit.png'); }
+.kip-arcade-question .kip-arcade-question-gap.is-lit:not(.is-filled) { color: var(--hot); }
+/* Marked: a green edge round what was right, a red one round what should have been there. */
+.kip-arcade-question :is(.kip-arcade-question-gap, .is-gap).is-right:disabled { --key: url('../assets/bounce/fieldgood.png'); color: var(--good); opacity: 1; }
+.kip-arcade-question :is(.kip-arcade-question-gap, .is-gap).is-wrong:disabled { --key: url('../assets/bounce/fieldbad.png'); color: #ffd970; opacity: 1; }
+.kip-arcade-question .kip-arcade-question-field.is-gap { display: inline-block; width: auto; height: calc(18 * var(--u)); margin: calc(-2 * var(--u)) calc(1 * var(--u)) 0; padding: 0 calc(3 * var(--u)); vertical-align: middle; line-height: calc(10 * var(--u)); }
+.kip-arcade-question .kip-arcade-question-option.is-used:not(:disabled) { opacity: 0.45; }
+
+.kip-arcade-question-pairs { padding-top: calc(7 * var(--u)); }
+.kip-arcade-question-pair { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: calc(6 * var(--u)); min-height: calc(20 * var(--u)); line-height: calc(12 * var(--u)); }
+.kip-arcade-question .kip-arcade-question-pair .kip-arcade-question-gap { justify-content: flex-start; margin: 0; height: auto; min-height: calc(18 * var(--u)); line-height: calc(10 * var(--u)); text-align: start; }
+
+/* A picture as large as fits with the names below it, on whole pixels when it is pixel art of this size. */
+.kip-arcade-question-picture { position: relative; width: fit-content; margin: calc(8 * var(--u)) auto 0; border: var(--u) solid var(--edge); outline: var(--u) solid #35607f; background: #0a1526; }
+.kip-arcade-question-picture img { display: block; box-sizing: content-box; max-width: 100%; height: calc(92 * var(--u)); width: auto; }
+.kip-arcade-question-picture.is-aimed { cursor: crosshair; }
+.kip-arcade-question .kip-arcade-question-picture .kip-arcade-question-gap { position: absolute; margin: 0; min-width: calc(18 * var(--u)); padding: 0 calc(2 * var(--u)); translate: -50% -50%; white-space: nowrap; height: calc(16 * var(--u)); }
+.kip-arcade-question .kip-arcade-question-picture .is-filled, .kip-arcade-question .kip-arcade-question-picture .kip-arcade-question-gap:disabled { font-family: 'Kip Arcade Small', 'Kip Arcade', sans-serif; text-transform: uppercase; }
+.kip-arcade-question .kip-arcade-question-picture .kip-arcade-question-gap:active { transform: none; }
+.kip-arcade-question-pin { position: absolute; width: 0; height: 0; pointer-events: none; }
+.kip-arcade-question-pin::before { content: ''; position: absolute; left: calc(-5 * var(--u)); top: calc(-14 * var(--u)); width: calc(11 * var(--u)); height: calc(15 * var(--u)); background: url('../assets/bounce/pins.png') calc(var(--pin, 0) * -11 * var(--u)) 0 / calc(44 * var(--u)) calc(15 * var(--u)) no-repeat; }
+.kip-arcade-question-pin > span { position: absolute; left: calc(7 * var(--u)); top: calc(-14 * var(--u)); padding: calc(1 * var(--u)) calc(2 * var(--u)) 0; background: var(--edge); font-family: 'Kip Arcade Small', 'Kip Arcade', sans-serif; line-height: calc(9 * var(--u)); text-transform: uppercase; white-space: nowrap; }
+.kip-arcade-question-pin.is-right { --pin: 1; }
+.kip-arcade-question-pin.is-wrong { --pin: 2; }
+.kip-arcade-question-pin.is-answer { --pin: 3; color: #ffd970; }
+.kip-arcade-question-cross { position: absolute; width: calc(11 * var(--u)); height: calc(11 * var(--u)); margin: calc(-5 * var(--u)) 0 0 calc(-5 * var(--u)); background: linear-gradient(#ffffff, #ffffff) center / 100% var(--u) no-repeat, linear-gradient(#ffffff, #ffffff) center / var(--u) 100% no-repeat; outline: var(--u) solid var(--edge); pointer-events: none; }
+
+/* ---------------------------------------------------------------- an addon's question: what came of it, beside the name of the card */
+.kip-arcade-question-result { position: relative; margin-inline-start: auto; padding-left: calc(26 * var(--u)); line-height: calc(15 * var(--u)); text-transform: uppercase; color: var(--said); }
+.kip-arcade-question-result::before { content: ''; position: absolute; left: 0; top: calc(-4 * var(--u)); width: calc(22 * var(--u)); height: calc(22 * var(--u)); background: url('../assets/bounce/marks.png') calc(var(--mark) * var(--u)) 0 / calc(66 * var(--u)) calc(22 * var(--u)) no-repeat; }
+.kip-arcade-question[data-verdict="missed"] { --mark: 0; --said: #ff8470; }
+.kip-arcade-question[data-verdict="partly"] { --mark: -22; --said: var(--hot); }
+.kip-arcade-question[data-verdict="right"] { --mark: -44; --said: var(--good); }
+
+/* ---------------------------------------------------------------- cards to look at again */
+.kip-arcade-question-list { list-style: none; padding-top: calc(5 * var(--u)) !important; }
+.kip-arcade-question-list li { padding: calc(6 * var(--u)) 0 calc(5 * var(--u)); border-top: var(--u) solid #1d4269; }
+.kip-arcade-question-list li:first-child { border-top: 0; }
+.kip-arcade-question .kip-arcade-question-row { line-height: calc(12 * var(--u)); }
+.kip-arcade-question .kip-arcade-question-row-back { line-height: calc(12 * var(--u)); color: #ffd970; }
+.kip-arcade-question .kip-arcade-question-row-tag { color: #ff8470; }
+.kip-arcade-question .is-won .kip-arcade-question-row-tag { color: var(--good); }
+.kip-arcade-question .kip-arcade-question-list .kip-arcade-question-btn { height: calc(23 * var(--u)); margin: calc(4 * var(--u)) 0 0 calc(-1 * var(--u)); padding: 0 calc(4 * var(--u)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .kip-arcade-question.is-coming, .kip-arcade-question.is-leaving { animation: none; }
+  .kip-arcade-question.is-settled { transition: none; }
+}

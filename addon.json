@@ -2,11 +2,11 @@
   "id": "kip-arcade",
   "name": "Kip's Break Arcade",
   "version": "2.0.0",
-  "description": "Five pixel-art arcade games for your Pomodoro breaks, with Kip in every one: Planet Jam, Overdue, Untangle Kip's Signal, Late to Lecture and Lo-Fi Beat Tapper. Break games give Kip XP.",
+  "description": "Five pixel-art arcade games for your Pomodoro breaks, with Kip in every one: Planet Jam, Overdue, Untangle Kip's Signal, Late to Lecture and Lo-Fi Beat Tapper. And Bounce Back, a pinball game for fun that asks your own Study Hub cards.",
   "author": "AL-Sayed1",
   "homepage": "https://github.com/AL-Sayed1/polykit-kip-arcade",
   "logo": "logo.png",
-  "polykit": ">=3.1.0",
+  "polykit": ">=4.3.1",
   "main": "main.js",
   "renderer": {
     "scripts": [
@@ -28,22 +28,40 @@
       "arcade/miniKip.js",
       "arcade/screen.js",
       "arcade/titles.js",
+      "arcade/study/answerCheck.js",
+      "arcade/study/cityLights.js",
+      "arcade/study/skyline.js",
+      "arcade/study/bounceRules.js",
+      "arcade/study/bounceView.js",
+      "arcade/study/bounceTitle.js",
       "arcade/intro.js",
       "arcade/menus.js",
+      "arcade/study/bounceLines.js",
+      "arcade/study/bounceSound.js",
+      "arcade/study/bounceScenes.js",
+      "arcade/study/cardText.js",
+      "arcade/study/feed.js",
+      "arcade/study/ways.js",
+      "arcade/study/sheet.js",
       "arcade/games/planetJam.js",
       "arcade/games/overdue.js",
       "arcade/games/signalUntangle.js",
       "arcade/games/lateLecture.js",
       "arcade/songs.js",
       "arcade/games/lofiTapper.js",
+      "arcade/games/bounceBack.js",
       "arcade/core.js",
+      "arcade/study/deskScenes.js",
+      "arcade/study/desk.js",
       "arcade/index.js",
       "app/help.js",
       "app/showcase.js",
       "app/app.js"
     ],
     "styles": [
-      "styles/arcade.css"
+      "styles/arcade.css",
+      "styles/sheet.css",
+      "styles/questions.css"
     ]
   }
 }

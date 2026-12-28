@@ -11,7 +11,8 @@
     get: (k) => (parts.store || memoryStore).get(k),
     set: (k, v) => (parts.store || memoryStore).set(k, v),
   };
-  const { GAMES, GAME_CONFIGS, normalizeDifficulty, defaultGamePrefsFor } = parts.catalog;
+  const { GAMES, STUDY_GAMES, GAME_CONFIGS, normalizeDifficulty, defaultGamePrefsFor } = parts.catalog;
+  const ALL_GAMES = [...GAMES, ...STUDY_GAMES];
 
   function loadArcadeStats() {
     const defaults = {
@@ -22,7 +23,7 @@
       gamePrefs: {},
       totalXpEarned: 0,
     };
-    for (const g of GAMES) {
+    for (const g of ALL_GAMES) {
       defaults.highScores[g.id] = 0;
       defaults.plays[g.id] = 0;
       defaults.highScoresByDiff[g.id] = { easy: 0, normal: 0, hard: 0 };
@@ -32,7 +33,7 @@
     try {
           const parsed = storage.get('arcadeStats');
           if (parsed && typeof parsed === 'object') {
-            for (const g of GAMES) {
+            for (const g of ALL_GAMES) {
               const legacyBest = Math.max(0, Number(parsed.highScores?.[g.id] || 0));
               const legacyPlays = Math.max(0, Number(parsed.plays?.[g.id] || 0));
               const byDiff = parsed.highScoresByDiff?.[g.id];

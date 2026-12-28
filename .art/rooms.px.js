@@ -53,7 +53,7 @@ scene('title_hall', { ...SCENE }, layer('all', VIEW, (c) => {
   const rng = c.rng(77);
   for (let i = 0; i < 74; i += 1) { const y = 210 + rng() ** 1.2 * 58; const z = (y - 196) / 40; const x = Math.round(-80 + rng() * 640); const col = ['q', 'x', 'c', 'q', 'y', 'c'][i % 6]; const w = Math.round(3 + z * 5); if (i % 3 === 0) { c.line(x, y, x + w, y + z * 3, col); c.line(x + w, y + z * 3, x + w * 2, y, col); c.line(x + w * 2, y, x + w * 3, y + z * 3, col); } else if (i % 3 === 1) c.ellipse(x, y, w, Math.max(1, Math.round(w * 0.4)), col, true); else c.poly([x, y, x + w, y + z * 4, x - w, y + z * 4], col); }
 }));
-const CABINETS = { planets: ['PLANET JAM', '#3f5bd0', '#ffd35c', '#1b1f5e'], books: ['OVERDUE', '#a32746', '#ffd97a', '#3d0f22'], signal: ['SIGNAL', 'g', 'G', '#0f4a3f'], lecture: ['LATE TO LECTURE', '#9a479b', '#ffc06a', '#33206a'], lofi: ['LO-FI TAPPER', 'q', 'Y', '#231a58'] };
+const CABINETS = { planets: ['PLANET JAM', '#3f5bd0', '#ffd35c', '#1b1f5e'], books: ['OVERDUE', '#a32746', '#ffd97a', '#3d0f22'], signal: ['SIGNAL', 'g', 'G', '#0f4a3f'], lecture: ['LATE TO LECTURE', '#9a479b', '#ffc06a', '#33206a'], lofi: ['LO-FI TAPPER', 'q', 'Y', '#231a58'], bounce: ['BOUNCE BACK', '#1f4f7c', '#ffb340', '#0a1628'] };
 for (const [id, [name, main, lit, deep]] of Object.entries(CABINETS)) {
   scene(`cabinet_${id}`, { w: 80, h: 152 }, (c) => {
     // sides
@@ -75,6 +75,54 @@ for (const [id, [name, main, lit, deep]] of Object.entries(CABINETS)) {
     c.rect(1, 149, 78, 3, 'k');
   });
 }
+// The quiet end of the hall, for the study games: a blackboard under a brass light with today's cards, a cabinet, and shelves.
+// What stands on the board is written by arcade/menus.js (drawStudyHall).
+scene('title_study', { ...SCENE }, layer('all', VIEW, (c) => {
+  const rng = c.rng(41);
+  c.grad(-80, -90, 640, 300, 'kkKKjjb', 'v', 0.9);
+  for (let x = -80; x < 560; x += 32) { c.vline(x, -90, 296, 'K'); c.vline(x + 1, -90, 296, 'b'); }
+  // one neon tube still on, the other switched off
+  c.rect(-80, 56, 640, 6, 'x'); c.rect(-80, 57, 640, 4, 'y'); c.rect(-80, 58, 640, 2, 'Y');
+  c.rect(-80, 64, 640, 6, 'k'); c.rect(-80, 65, 640, 4, 'c'); c.hline(-80, 65, 640, 'd');
+  c.dither(-80, 44, 640, 12, 'j', 'x', 0.25); c.dither(-80, 70, 640, 10, 'j', 'x', 0.2);
+  // the picture light over the board, on the wall around it
+  halo(c, 101, 118, 104, ['b', 'b', 'c'], 0.7, (x, y) => y > 72 && y < 198);
+  // the wainscot
+  c.rect(-80, 198, 640, 8, 'c'); c.hline(-80, 198, 640, 'D'); c.hline(-80, 205, 640, 'k');
+  // the blackboard: a frame of wood, chalk dust and a ledge
+  c.rect(22, 90, 158, 90, 'k'); c.rect(23, 91, 156, 88, '#8a4f2c'); c.hline(23, 91, 156, '#c98650'); c.vline(23, 91, 88, '#c98650'); c.hline(23, 178, 156, '#5a3020'); c.vline(178, 91, 88, '#5a3020');
+  for (const [x, y] of [[23, 91], [174, 91], [23, 174], [174, 174]]) { c.rect(x, y, 5, 5, '#5a3020'); c.px(x + 2, y + 2, 'o'); }
+  c.rect(27, 95, 148, 80, 'k'); c.rect(28, 96, 146, 78, '#16352f'); c.rect(28, 96, 146, 2, '#0e231f'); c.rect(28, 96, 2, 78, '#0e231f');
+  for (const [x, y, w] of [[118, 100, 46], [112, 102, 54], [120, 104, 40], [36, 164, 52], [40, 166, 58], [48, 168, 36]]) c.hline(x, y, w, '#1c4139'); // where it was wiped
+  c.rect(30, 180, 142, 5, 'k'); c.rect(31, 180, 140, 3, '#a86338'); c.hline(31, 180, 140, '#d99a62');
+  for (const [x, w, col] of [[40, 9, 'W'], [54, 6, 'P'], [64, 8, 'Y']]) { c.rect(x, 177, w, 3, 'k'); c.hline(x, 178, w - 1, col); }
+  c.rect(136, 174, 20, 7, 'k'); c.rect(137, 175, 18, 3, '#d8c6a4'); c.rect(137, 178, 18, 2, '#6b4233');
+  // the brass light on its two arms
+  for (const x of [78, 121]) { c.rect(x - 1, 82, 4, 9, 'k'); c.rect(x, 83, 2, 8, '#a86338'); }
+  c.rect(63, 78, 76, 7, 'k'); c.rect(64, 79, 74, 4, '#c98650'); c.hline(64, 79, 74, '#f0c078'); c.rect(66, 83, 70, 2, 'W'); c.poly([66, 96, 136, 96, 150, 112, 52, 112], '#1c4139');
+  // the shelves, with a globe, a plant and an owl clock among the books
+  c.rect(304, 82, 150, 124, 'k'); c.rect(306, 84, 146, 120, '#3b2130'); c.rect(306, 84, 146, 2, '#7a4650');
+  const covers = [['q', 'p'], ['x', 'y'], ['g', 'G'], ['O', 'o'], ['c', 'D'], ['#7a2f3c', 'h']];
+  for (const [row, y] of [[0, 88], [1, 118], [2, 148], [3, 178]]) {
+    c.rect(309, y, 140, 24, 'K'); c.rect(309, y, 140, 2, 'k'); c.rect(306, y + 24, 146, 4, '#5c3340'); c.hline(306, y + 24, 146, '#9a5b5c');
+    const gaps = [[374, 408], [312, 340], [416, 446], [352, 384]][row];
+    for (let x = 311; x < 446;) {
+      if (x >= gaps[0] - 4 && x < gaps[1]) { x = gaps[1]; continue; }
+      const w = 4 + Math.floor(rng() * 5); const h = 15 + Math.floor(rng() * 7); const [dark, lit] = covers[Math.floor(rng() * covers.length)];
+      if (x + w > 448) break;
+      c.rect(x, y + 24 - h, w, h, dark); c.vline(x, y + 24 - h, h, lit); c.hline(x + 1, y + 27 - h, w - 2, lit); if (w > 6) c.hline(x + 2, y + 20, w - 3, 'o');
+      c.vline(x + w, y + 24 - h + 1, h - 1, 'k'); x += w + 1 + (rng() < 0.12 ? 3 : 0);
+    }
+  }
+  c.circ(390, 98, 9, 'k'); c.circ(390, 98, 8, 'x'); c.circ(389, 97, 6, 'y'); for (const [x, y, w] of [[385, 94, 5], [388, 96, 5], [391, 100, 4], [384, 99, 3]]) c.rect(x, y, w, 2, 'G'); c.px(386, 93, 'W'); c.rect(389, 107, 3, 3, 'o'); c.rect(385, 110, 11, 2, 'O');
+  c.poly([318, 142, 320, 132, 334, 132, 336, 142], 'k'); c.poly([320, 141, 321, 133, 333, 133, 334, 141], 'O'); c.hline(321, 133, 13, 'o'); for (const [dx, dy] of [[-8, -8], [-4, -11], [1, -12], [6, -10], [9, -6]]) c.line(327, 132, 327 + dx, 132 + dy, dx < 2 ? 'G' : 'g', 2);
+  c.rect(422, 152, 18, 20, 'k'); c.rect(423, 153, 16, 18, '#6b4233'); c.circ(431, 161, 5, 'W'); c.line(431, 161, 431, 158, 'k'); c.line(431, 161, 434, 162, 'k'); c.px(425, 154, 'o'); c.px(437, 154, 'o');
+  c.rect(356, 192, 24, 10, 'k'); c.rect(357, 193, 22, 4, 'q'); c.rect(357, 197, 22, 4, 'y'); c.hline(357, 193, 22, 'p'); c.hline(357, 197, 22, 'Y');
+  // the carpet, calmer here than at the front, with the lamp's pool on it
+  c.rect(-80, 206, 640, 64, 'j'); c.grad(-80, 206, 640, 64, 'bjjK', 'v', 0.9);
+  for (let i = 0; i < 34; i += 1) { const y = 212 + rng() ** 1.2 * 54; const z = (y - 196) / 40; const x = Math.round(-80 + rng() * 640); const w = Math.round(3 + z * 5); c.ellipse(x, y, w, Math.max(1, Math.round(w * 0.4)), ['x', 'c', 'q'][i % 3], true); }
+  for (const [rx, ry, col, dense] of [[118, 20, 'c', 0.45], [92, 14, 'c', 0.8], [66, 9, 'd', 0.7]]) for (let j = -ry; j <= ry; j += 1) for (let i = -rx; i <= rx; i += 1) if ((i / rx) ** 2 + (j / ry) ** 2 < 1 && (BAYER[j & 3][i & 3] + 0.5) / 16 < dense) c.px(240 + i, 230 + j, col);
+}));
 scene('logo_arcade', { w: 236, h: 70 }, (c) => {
   const px = wordPixels(c, 'ARCADE', { W: 30, H: 34, T: 10, gap: 4, cuts: false });
   const x = 20; const y = 24;
@@ -84,3 +132,4 @@ scene('logo_arcade', { w: 236, h: 70 }, (c) => {
 });
 scene('pv_desk', { w: 480, h: 270 }, stamp('title_desk', -80, -90));
 scene('pv_hall', { w: 480, h: 270 }, stamp('title_hall', -80, -90), stamp('logo_arcade', 122, 2), stamp('cabinet_planets', 20, 78), stamp('cabinet_books', 108, 78), stamp('cabinet_signal', 196, 78), stamp('cabinet_lecture', 284, 78), stamp('cabinet_lofi', 372, 78));
+scene('pv_study', { w: 480, h: 270 }, stamp('title_study', -80, -90), stamp('logo_arcade', 122, 2), stamp('cabinet_bounce', 200, 78));

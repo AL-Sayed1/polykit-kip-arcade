@@ -46,11 +46,12 @@
   /** Places n lines at the bottom left. */
   const titleLine = (i, n) => (s) => ({ x: 10, y: s.H - 9 - (n - i) * LINE, w: 130, h: LINE });
 
-  function drawTitle(g, screen, { items, colors, t, best, difficulty, note }) {
+  /** under: the note goes below the two lines and not over them, where a game has something painted there. */
+  function drawTitle(g, screen, { items, colors, t, best, difficulty, note, under = false }) {
     for (const it of items) line(g, it, screen, colors, t);
     const x = screen.W - 10;
-    const y = screen.H;
-    draw(g, x, y - 36, note, { size: 's', color: colors.dim, edge: colors.edge, align: 'r' });
+    const y = screen.H - (under ? 8 : 0);
+    draw(g, x, under ? y - 2 : y - 36, note, { size: 's', color: colors.dim, edge: colors.edge, align: 'r' });
     draw(g, x, y - 26, best > 0 ? `BEST ${score(best)}` : 'NO SCORE YET', { color: colors.text, edge: colors.edge, align: 'r' });
     draw(g, x, y - 14, difficulty, { color: colors.hot, edge: colors.edge, align: 'r' });
   }
@@ -223,7 +224,7 @@
     for (const it of items) line(g, it, screen, CALL_COLORS, t);
   }
 
-  const api = { LINE, box, line, titleLine, drawTitle, optionRow, optionBack, optionStep, drawOptions, pauseLine, drawPause, drawCountdown, resultLine, TALLY_MS, drawResults, cabinetAt, drawHall, drawHud, pauseButton, callLine, drawCall, HALL };
+  const api = { LINE, score, dim, blink, box, line, titleLine, drawTitle, optionRow, optionBack, optionStep, drawOptions, pauseLine, drawPause, drawCountdown, resultLine, TALLY_MS, drawResults, cabinetAt, drawHall, drawHud, pauseButton, callLine, drawCall, HALL };
   parts.menus = api;
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

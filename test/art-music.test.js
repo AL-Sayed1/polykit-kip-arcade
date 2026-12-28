@@ -3,11 +3,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { audio, catalog, songs, lofiTapper } = require('./load.js')();
+const { audio, bounceSound, catalog, songs, lofiTapper } = require('./load.js')();
 
 const ROOT = path.join(__dirname, '..');
 const TUNES = ['hall', ...catalog.GAMES.map((g) => g.id).filter((id) => id !== 'lofi_tapper')];
 const LAYERS = Object.keys(songs.LOFI_SONGS).flatMap((id) => ['base', 'lead', 'top'].map((p) => `${id}_${p}`));
+const BAND = bounceSound.LAYERS; // Bounce Back's three layers, played together
 
 function readPng(rel) {
   const buf = fs.readFileSync(path.join(ROOT, rel));
@@ -37,14 +38,16 @@ test('every picture is under 256 KB and carries no metadata', () => {
 });
 
 test('every tune is here, and nothing else; the layers of a song are as long as its bars', () => {
-  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'music')).sort(), [...TUNES, ...LAYERS].map((n) => `${n}.ogg`).sort());
-  for (const name of [...TUNES, ...LAYERS]) assert.ok(readOgg(`music/${name}.ogg`).size < 1.5 * 1024 * 1024, `${name} is too large`);
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'music')).sort(), [...TUNES, ...LAYERS, ...BAND].map((n) => `${n}.ogg`).sort());
+  for (const name of [...TUNES, ...LAYERS, ...BAND]) assert.ok(readOgg(`music/${name}.ogg`).size < 1.5 * 1024 * 1024, `${name} is too large`);
   for (const [id, song] of Object.entries(songs.LOFI_SONGS)) {
     for (const p of ['base', 'lead', 'top']) {
       const { rate, samples } = readOgg(`music/${id}_${p}.ogg`);
       assert.equal(samples, Math.round((song.lead.length * 4 * song.beatMs * rate) / 1000), `${id}_${p}`);
     }
   }
+  const [base, ...rest] = BAND.map((name) => readOgg(`music/${name}.ogg`));
+  for (const layer of rest) assert.deepEqual([layer.rate, layer.samples], [base.rate, base.samples], 'the layers of Bounce Back are the same length');
 });
 
 test('the main process hands over recordings by name, and nothing outside music/', async () => {
@@ -128,6 +131,30 @@ test('a Lo-Fi song keeps its three layers in step, tells its place, and a miss s
     assert.deepEqual([base, lead, top].map((s) => s.to.gain.value), [on, on, on]);
     song.stop();
     assert.equal(song.playing, false);
+  } finally {
+    delete globalThis.AudioContext;
+  }
+});
+
+test('Bounce Back has one tune: the band leaves for a question and is back at the very bar it would have been in', async () => {
+  const { Ctx, started } = fakeAudio();
+  globalThis.AudioContext = class extends Ctx { createBiquadFilter() { return { type: '', Q: { value: 0 }, frequency: { value: 0, setTargetAtTime(v) { this.value = v; } }, connect() {} }; } };
+  try {
+    const arcade = audio.createArcadeAudio({ load: async (name) => Buffer.from(name).toString('base64') });
+    const sound = bounceSound.createBounceSound(arcade);
+    sound.music('title');
+    await later();
+    const at = started.map((s) => s.when);
+    assert.ok(started.length === 3 && at.every((t) => t === at[0]) && started.every((s) => s.loop), 'all layers start in the same moment');
+    const loud = () => started.map((s) => s.to.gain.value);
+    const heard = Object.fromEntries(['board', 'question', 'lit', 'boss', 'bossAsk'].map((mix) => { sound.mix(mix); return [mix, loud()]; }));
+    assert.equal(started.length, 3, 'nothing starts again');
+    assert.ok(heard.question[0] > 0 && heard.question[0] < heard.board[0] / 2, 'quieter while a question is open');
+    assert.deepEqual([heard.question[1], heard.question[2], heard.board[2]], [0, 0, 0], 'no drums and no boss then');
+    assert.ok(heard.lit[1] > heard.board[1] && heard.boss[2] > 0 && heard.bossAsk[1] === 0);
+    sound.setSound('effects');
+    assert.ok(started.every((s) => !s.on), 'and none of it with the music off');
+    sound.close();
   } finally {
     delete globalThis.AudioContext;
   }

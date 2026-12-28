@@ -62,6 +62,11 @@
       }
       view.style.width = `${Math.round(next.W * next.s)}px`;
       view.style.height = `${Math.round(next.H * next.s)}px`;
+      // In the middle, but on whole pixels of the display: what lies on the picture stays sharp too.
+      Object.assign(view.style, { left: '0px', top: '0px' });
+      const d = root.devicePixelRatio || 1;
+      const r = view.getBoundingClientRect?.() || { left: 0, top: 0 };
+      Object.assign(view.style, { left: `${Math.round(r.left * d) / d - r.left}px`, top: `${Math.round(r.top * d) / d - r.top}px` });
       place();
     }
 
@@ -81,6 +86,10 @@
      * Puts buttons on the screen. Each: { id, label, at(screen) -> { x, y, w, h }, onClick(event, xInside), data, group, disabled }.
      * `group` names a wrapper with that id, hidden and shown with showGroup. focus: the id to start on.
      */
+    // A button that appears under a pointer nobody moved must not take the focus from the one the menu starts on.
+    let rest = null;
+    const resting = (e) => { const at = `${e.clientX},${e.clientY}`; const same = Number.isFinite(e.clientX) && rest === at; rest = at; return same; };
+
     function setButtons(list, { focus = null } = {}) {
       ui.replaceChildren();
       self.hot = null;
@@ -93,7 +102,8 @@
         el.textContent = it.label;
         if (it.disabled) el.disabled = true;
         for (const [k, v] of Object.entries(it.data || {})) el.dataset[k] = v;
-        el.addEventListener('pointerenter', () => { if (!it.disabled) el.focus?.({ preventScroll: true }); });
+        el.addEventListener('pointerenter', (e) => { if (it.disabled || resting(e)) return; if (sheetOpen()) { self.hot = it.id; it.onHot?.(); } else el.focus?.({ preventScroll: true }); });
+        el.addEventListener('pointerleave', () => { if (sheetOpen() && self.hot === it.id) self.hot = null; });
         el.addEventListener('focus', () => { self.hot = it.id; it.onHot?.(); });
         el.addEventListener('blur', () => { if (self.hot === it.id) self.hot = null; });
         el.addEventListener('click', (e) => { e.stopPropagation?.(); it.onClick?.(e, e.detail ? at(e).x - it.x : null); });
@@ -146,18 +156,25 @@
       const r = view.getBoundingClientRect?.() || { left: 0, top: 0 };
       return { x: ((e.clientX || 0) - r.left) / self.s, y: ((e.clientY || 0) - r.top) / self.s };
     }
+    // A question sheet (study/sheet.js) is an ordinary part of the page over the picture: what happens in it is not the game's.
+    const SHEET = '.kip-arcade-question';
+    const sheetOpen = () => Boolean(view.querySelector?.(`${SHEET}:not([hidden])`));
+    const inSheet = (e) => Boolean(e.target?.closest?.(SHEET));
     const pointer = (type) => (e) => {
       const p = at(e);
       Object.assign(self.pointer, p, { inside: type !== 'leave' });
       if (e.target?.closest?.('.kip-arcade-hit') && type !== 'move') return;
+      if (inSheet(e) && type !== 'move') return;
       onPointer?.(type, p.x, p.y, e);
     };
     view.addEventListener('pointermove', pointer('move'));
     view.addEventListener('pointerdown', pointer('down'));
     view.addEventListener('pointerleave', pointer('leave'));
     const onUp = pointer('up');
-    const onDown = (e) => onKey?.('down', e);
-    const onRelease = (e) => onKey?.('up', e);
+    // A dialog that a question opened over the arcade (a picture seen large) has the keys to itself, Esc too.
+    const dialogOpen = () => sheetOpen() && [...root.document.querySelectorAll('[aria-modal="true"]')].some((n) => !n.contains(view) && n.getClientRects().length);
+    const onDown = (e) => { if (!dialogOpen() && (!inSheet(e) || e.key === 'Escape')) onKey?.('down', e); };
+    const onRelease = (e) => { if (!inSheet(e)) onKey?.('up', e); };
     root.addEventListener?.('pointerup', onUp);
     root.addEventListener?.('keydown', onDown, true);
     root.addEventListener?.('keyup', onRelease, true);
@@ -191,7 +208,14 @@
       host.replaceChildren();
     }
 
+    /** The arcade opens with a small movement, in which nothing lies on whole pixels: it is laid out again when that is over. */
+    function settle() {
+      const moving = (root.document.getAnimations?.() || []).filter((a) => a.effect?.target !== view && a.effect?.target?.contains?.(view));
+      if (moving.length) Promise.allSettled(moving.map((a) => a.finished)).then(() => { if (!gone) layout(); });
+    }
+
     layout();
+    settle();
     raf = root.requestAnimationFrame?.(frame) || 0;
 
     return Object.assign(self, {

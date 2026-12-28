@@ -16,6 +16,7 @@
     let master = null;
     let sound = 'all'; // all, effects (no music) or off
     let tune = null; // the tune that is on, or on its way: { id, vol, source, gain }
+    const bands = new Set(); // tunes in layers (layers), for the sound setting
     const ready = new Map();
 
     function getCtx() {
@@ -42,7 +43,8 @@
       return ready.get(name);
     }
 
-    function tone(freq, dur = 0.12, type = 'triangle', vol = 0.14, delay = 0) {
+    /** to: the pitch it slides to, if it does. */
+    function tone(freq, dur = 0.12, type = 'triangle', vol = 0.14, delay = 0, to = null) {
       const c = getCtx();
       if (!c) return;
       const now = c.currentTime + delay;
@@ -50,8 +52,9 @@
       const gain = c.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, now);
+      if (to) osc.frequency.exponentialRampToValueAtTime(to, now + dur);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(vol, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(vol, now + Math.min(0.015, dur * 0.4));
       gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       osc.connect(gain);
       gain.connect(master);
@@ -60,7 +63,7 @@
     }
 
     /** A breath of noise through a filter that moves from one pitch to another. */
-    function hiss(from, to, dur, vol) {
+    function hiss(from, to, dur, vol, delay = 0) {
       const c = getCtx();
       if (!c) return;
       const n = Math.round(c.sampleRate * dur);
@@ -70,16 +73,17 @@
       const src = c.createBufferSource();
       const band = c.createBiquadFilter();
       const gain = c.createGain();
+      const now = c.currentTime + delay;
       src.buffer = buffer;
       band.type = 'bandpass';
       band.Q.value = 2.5;
-      band.frequency.setValueAtTime(from, c.currentTime);
-      band.frequency.exponentialRampToValueAtTime(to, c.currentTime + dur);
+      band.frequency.setValueAtTime(from, now);
+      band.frequency.exponentialRampToValueAtTime(to, now + dur);
       gain.gain.value = vol;
       src.connect(band);
       band.connect(gain);
       gain.connect(master);
-      src.start();
+      src.start(now);
     }
 
     // ---------------------------------------------------------------- the tunes
@@ -178,14 +182,90 @@
       };
     }
 
+    /**
+     * Recordings of the same length that play together from the first note to the last. Only how loud each one is ever
+     * changes, so a part leaves and comes back at the very bar it would have been in. A mix is { vols: [one each], cut },
+     * cut being how far the filter over the last ones is open, in Hz. doors: how many recordings, from the end, are behind it.
+     */
+    function layers(names, { bpm = 120, doors = 0 } = {}) {
+      let on = null; // { sources, gains, door, at }
+      let mix = { vols: names.map(() => 0), cut: 20000 };
+      let wanted = false;
+      let buffers = null;
+      /** Turns to a mix. time: how gently, in seconds. */
+      function turn(next, time = 0.35) {
+        mix = next;
+        if (!on) return;
+        on.gains.forEach((g, i) => g.gain.setTargetAtTime(mix.vols[i], ctx.currentTime, time));
+        on.door?.frequency.setTargetAtTime(mix.cut, ctx.currentTime, time);
+      }
+      async function start() {
+        wanted = true;
+        if (on || sound !== 'all' || !getCtx()) return;
+        music(null);
+        buffers ||= Promise.all(names.map(recording)).then((list) => (list.every(Boolean) ? list : null));
+        const list = await buffers;
+        if (!list || on || !wanted || sound !== 'all' || !ctx) return;
+        let door = null;
+        if (doors) {
+          door = ctx.createBiquadFilter();
+          door.type = 'lowpass';
+          door.Q.value = 0.4;
+          door.frequency.value = mix.cut;
+          door.connect(master);
+        }
+        const at = ctx.currentTime + 0.05;
+        const gains = list.map((_, i) => { const g = ctx.createGain(); g.gain.value = 0; g.connect(i >= list.length - doors ? door : master); return g; });
+        const sources = list.map((buffer, i) => {
+          const s = ctx.createBufferSource();
+          s.buffer = buffer;
+          s.loop = true;
+          s.connect(gains[i]);
+          s.start(at); // the same moment on the same clock, so they never drift
+          return s;
+        });
+        on = { sources, gains, door, at };
+        turn(mix, 0.12);
+      }
+      function hush(time = 0.15) {
+        if (!on) return;
+        for (const g of on.gains) g.gain.setTargetAtTime(0, ctx.currentTime, time);
+        for (const s of on.sources) s.stop(ctx.currentTime + time * 6);
+        on = null;
+      }
+      const band = {
+        turn, start,
+        stop(time) { wanted = false; hush(time); },
+        /** The tape runs down, all layers together. */
+        wind() {
+          wanted = false;
+          if (!on) return;
+          const t = ctx.currentTime;
+          for (const s of on.sources) { s.playbackRate.setValueAtTime(1, t); s.playbackRate.linearRampToValueAtTime(0.02, t + 1.3); s.stop(t + 1.35); }
+          for (const g of on.gains) g.gain.setTargetAtTime(0, t + 0.8, 0.14);
+          on = null;
+        },
+        /** Beats since the first note, or null: for what moves in time with it. */
+        beat: () => (on ? Math.max(0, ((ctx.currentTime - (ctx.outputLatency || 0) - on.at) * bpm) / 60) : null),
+        get playing() { return Boolean(on); },
+        /** The sound setting changed. */
+        follow() { if (sound !== 'all') hush(); else if (wanted) start(); },
+      };
+      bands.add(band);
+      return band;
+    }
+
     function setSound(next) {
       sound = ['all', 'effects', 'off'].includes(next) ? next : 'all';
       if (master) master.gain.setTargetAtTime(sound === 'off' ? 0 : 1, ctx.currentTime, 0.02);
       if (sound !== 'all') music(null);
+      for (const band of bands) band.follow();
     }
 
     function close() {
       music(null);
+      for (const band of bands) band.stop();
+      bands.clear();
       ready.clear();
       const c = ctx;
       ctx = null;
@@ -197,6 +277,9 @@
       music,
       tick,
       song,
+      layers,
+      tone,
+      hiss,
       setSound,
       getSound: () => sound,
       close,
@@ -227,7 +310,7 @@
     };
   }
 
-  const api = { createArcadeAudio };
+  const api = { createArcadeAudio, hz };
   parts.audio = api;
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

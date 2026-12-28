@@ -8,6 +8,15 @@
   // Kip level that opens each locked mini-game; every other game is available from Lv 1.
   const GAME_UNLOCK_LEVELS = Object.freeze({ lofi_tapper: 4, signal_untangle: 7 });
   const COUNTDOWN_GAMES = ['late_lecture', 'lofi_tapper'];
+  // Games that ask Study Hub cards. They open from the Study Hub and never in a break (study/desk.js).
+  const STUDY_GAMES = [
+    {
+      id: 'bounce_back',
+      title: 'Bounce Back',
+      tagline: 'Know a card, hang a bulb. One spark lights up the city.',
+      controls: 'Click or Enter to hang a bulb, mouse or arrows to aim, click or Space to fire.',
+    },
+  ];
   const GAMES = [
     {
       id: 'planet_jam',
@@ -320,7 +329,7 @@
 
   function getArcadeTextAudit() {
     const texts = [];
-    for (const g of GAMES) {
+    for (const g of [...GAMES, ...STUDY_GAMES]) {
       texts.push(g.title, g.tagline, g.controls);
       const cfg = GAME_CONFIGS[g.id];
       if (cfg) {
@@ -380,6 +389,7 @@
     GAME_UNLOCK_LEVELS,
     COUNTDOWN_GAMES,
     GAMES,
+    STUDY_GAMES,
     DIFFICULTIES,
     LOFI_KEY_LAYOUTS,
     getLofiKeys,

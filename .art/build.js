@@ -2,12 +2,15 @@
 //
 //   node .art/build.js <claude-pxl folder> [names]   draws .art/index.px.js and puts every picture in assets/
 //   node .art/build.js kip [PolyKit folder]          copies Kip's drawing code out of PolyKit into arcade/kip/
+//   node .art/build.js marks [PolyKit folder]        copies PolyKit's marking of answers into arcade/study/answerCheck.js
+//   node .art/build.js lights                        works out which windows of Bounce Back's city light up (after its art)
 //
 // claude-pxl: https://github.com/crsolver/claude-pxl. A picture called `title_planets_sky` becomes
 // assets/title/planets_sky.png. Names starting with pv_ are contact sheets and stay out of assets/.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
@@ -25,6 +28,17 @@ function kip(polykit) {
     fs.writeFileSync(path.join(ROOT, 'arcade', 'kip', `${name}.js`), head + src);
     console.log(`arcade/kip/${name}.js`);
   }
+}
+
+/** What an answer is worth in a study deck, so that it is worth the same in a study game. */
+function marks(polykit) {
+  const { version } = JSON.parse(fs.readFileSync(path.join(polykit, 'package.json'), 'utf8'));
+  const src = fs.readFileSync(path.join(polykit, 'src', 'shared', 'answerCheck.js'), 'utf8').replace(/\r\n/g, '\n')
+    .replace('global.PolyKitAnswerCheck = api;', '(global.KipArcadeParts = global.KipArcadeParts || {}).answerCheck = api;');
+  if (/global\.PolyKit|require\(/.test(src) || !src.includes('.answerCheck = api;')) throw new Error('answerCheck.js has changed: look at how it hands itself over');
+  const head = `// Copied from PolyKit ${version} (src/shared/answerCheck.js) by .art/build.js: change it there, then run "node .art/build.js marks".\n`;
+  fs.writeFileSync(path.join(ROOT, 'arcade', 'study', 'answerCheck.js'), head + src);
+  console.log('arcade/study/answerCheck.js');
 }
 
 function art(pxl, only) {
@@ -48,6 +62,105 @@ function art(pxl, only) {
   console.log(`${n} pictures in assets/`);
 }
 
-if (what === 'kip') kip(path.resolve(more || path.join(ROOT, '..', 'polykit')));
-else if (what) art(path.resolve(what), more);
-else console.log('node .art/build.js <claude-pxl folder> [names]  |  node .art/build.js kip [PolyKit folder]');
+/** Reads a PNG of 8 bits a channel into { w, h, px }, four bytes a pixel. */
+function readPng(file) {
+  const b = fs.readFileSync(file);
+  let at = 8;
+  let head = null;
+  let palette = null;
+  let clear = null;
+  const data = [];
+  while (at < b.length) {
+    const n = b.readUInt32BE(at);
+    const type = b.toString('latin1', at + 4, at + 8);
+    const body = b.subarray(at + 8, at + 8 + n);
+    if (type === 'IHDR') head = { w: body.readUInt32BE(0), h: body.readUInt32BE(4), bits: body[8], color: body[9] };
+    if (type === 'PLTE') palette = body;
+    if (type === 'tRNS') clear = body;
+    if (type === 'IDAT') data.push(body);
+    at += n + 12;
+  }
+  const { w, h, bits, color } = head;
+  if (bits !== 8) throw new Error(`${file}: ${bits} bits a channel`);
+  const each = { 2: 3, 3: 1, 6: 4 }[color];
+  const raw = zlib.inflateSync(Buffer.concat(data));
+  const line = w * each;
+  const flat = Buffer.alloc(line * h);
+  for (let y = 0; y < h; y += 1) {
+    const kind = raw[y * (line + 1)];
+    for (let i = 0; i < line; i += 1) {
+      const left = i >= each ? flat[y * line + i - each] : 0;
+      const up = y ? flat[(y - 1) * line + i] : 0;
+      const corner = y && i >= each ? flat[(y - 1) * line + i - each] : 0;
+      const p = left + up - corner;
+      const [a, c, d] = [Math.abs(p - left), Math.abs(p - up), Math.abs(p - corner)];
+      const guess = [0, left, up, (left + up) >> 1, a <= c && a <= d ? left : c <= d ? up : corner][kind];
+      flat[y * line + i] = (raw[y * (line + 1) + 1 + i] + guess) & 255;
+    }
+  }
+  const px = Buffer.alloc(w * h * 4, 255);
+  for (let i = 0; i < w * h; i += 1) {
+    if (color === 3) { const k = flat[i]; palette.copy(px, i * 4, k * 3, k * 3 + 3); if (clear && k < clear.length) px[i * 4 + 3] = clear[k]; } else flat.copy(px, i * 4, i * each, i * each + each);
+  }
+  return { w, h, px };
+}
+
+/** The windows that light up one by one, in a mixed order, and the signs that come on together when a block has its power. */
+function lights() {
+  const dark = readPng(path.join(ROOT, 'assets', 'bounce', 'city.png'));
+  const lit = readPng(path.join(ROOT, 'assets', 'bounce', 'citylit.png'));
+  const { w, h } = dark;
+  const EDGES = [176, 266, 370, 468, w]; // where one block ends, in the picture
+  // The doughnut; the clock; the cinema's name; the wheel and the awning; the mast and the radio's name.
+  const SIGNS = [[[118, 18, 48, 38]], [[196, 39, 38, 36]], [[278, 0, 76, 38]], [[386, 2, 70, 61], [398, 63, 46, 5]], [[484, 0, 52, 98], [495, 104, 31, 11]]];
+  const differs = (i) => dark.px.readUInt32LE(i * 4) !== lit.px.readUInt32LE(i * 4);
+  const inSign = (x, y) => SIGNS.flat().some(([a, b, c, d]) => x >= a && y >= b && x < a + c && y < b + d);
+  const seen = new Uint8Array(w * h);
+  const blocks = EDGES.map(() => []);
+  for (let i = 0; i < w * h; i += 1) {
+    if (seen[i] || !differs(i)) continue;
+    let [x0, x1, y0, y1, n] = [w, 0, h, 0, 0];
+    const todo = [i];
+    seen[i] = 1;
+    while (todo.length) {
+      const k = todo.pop();
+      const [x, y] = [k % w, Math.floor(k / w)];
+      n += 1;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        const j = b * w + a;
+        if (a >= 0 && b >= 0 && a < w && b < h && !seen[j] && differs(j)) { seen[j] = 1; todo.push(j); }
+      }
+    }
+    const [bw, bh] = [x1 - x0 + 1, y1 - y0 + 1];
+    if (n < 6 || n < bw * bh * 0.7 || inSign((x0 + x1) / 2, (y0 + y1) / 2)) continue; // a sign's glow
+    blocks[EDGES.findIndex((e) => (x0 + x1) / 2 < e)].push([x0, y0, bw, bh]);
+  }
+  // Mixed, so that power comes back all over a block and not from one corner.
+  let seed = 7;
+  const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (const list of blocks) for (let i = list.length - 1; i > 0; i -= 1) { const k = Math.floor(rng() * (i + 1)); [list[i], list[k]] = [list[k], list[i]]; }
+  const text = blocks.map((list, i) => `    { windows: ${JSON.stringify(list)}, signs: ${JSON.stringify(SIGNS[i])} }`).join(',\n');
+  fs.mkdirSync(path.join(ROOT, 'arcade', 'study'), { recursive: true });
+  fs.writeFileSync(path.join(ROOT, 'arcade', 'study', 'cityLights.js'), `// Bounce Back: what lights up in each city block, as [x, y, w, h] in assets/bounce/city.png and citylit.png.
+// Written by .art/build.js from the two pictures: do not change it by hand.
+(function (root) {
+  'use strict';
+  const inNode = typeof module !== 'undefined' && Boolean(module.exports);
+  const parts = (root.KipArcadeParts = root.KipArcadeParts || {});
+  const api = { CITY_LIGHTS: [
+${text},
+  ] };
+  parts.cityLights = api;
+  if (inNode) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+`);
+  console.log(blocks.map((l, i) => `block ${i + 1}: ${l.length} windows`).join('\n'));
+}
+
+const polykit = () => path.resolve(more || path.join(ROOT, '..', 'polykit'));
+if (what === 'kip') kip(polykit());
+else if (what === 'marks') marks(polykit());
+else if (what === 'lights') lights();
+else if (what) { art(path.resolve(what), more); if (!more || /city/.test(more)) lights(); }
+else console.log('node .art/build.js <claude-pxl folder> [names]  |  node .art/build.js kip|marks [PolyKit folder]  |  node .art/build.js lights');

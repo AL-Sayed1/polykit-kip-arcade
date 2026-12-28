@@ -50,6 +50,7 @@ PolyKitAddons.register('kip-arcade', async (api) => {
   // ---------------------------------------------------------------- the arcade on a stage
   let stage = null;
   let controller = null;
+  let opened = null; // which of the two is on the stage
   let closing = false;
 
   function closeArcade() {
@@ -63,8 +64,13 @@ PolyKitAddons.register('kip-arcade', async (api) => {
     closing = false;
   }
 
-  function openStage() {
-    if (stage?.isOpen()) return controller;
+  /** kind: 'break' for the arcade of the breaks, 'study' for the games over Study Hub cards. One of them is open at a time. */
+  function openStage(kind = 'break') {
+    if (stage?.isOpen()) {
+      if (kind === opened) return controller;
+      closeArcade();
+    }
+    opened = kind;
     stage = api.stage.open({
       label: "Kip's Break Arcade",
       html: '<div class="sheet kip-arcade-modal"><div id="kip-arcade-cabinet-host"></div></div>',
@@ -77,9 +83,8 @@ PolyKitAddons.register('kip-arcade', async (api) => {
       },
       onFullScreenChange: () => controller?.syncFullscreen(),
     });
-    const host = stage.element.querySelector('#kip-arcade-cabinet-host');
-    controller = Arcade.createArcadeController({
-      hostEl: host,
+    const shared = {
+      hostEl: stage.element.querySelector('#kip-arcade-cabinet-host'),
       getFullscreen: () => Boolean(stage?.isFullScreen()),
       onToggleFullscreen: () => {
         const next = !stage?.isFullScreen();
@@ -89,14 +94,33 @@ PolyKitAddons.register('kip-arcade', async (api) => {
       },
       getCompanionContext: () => ({ level: level(), custom: kipLook() }),
       loadMusic: (name) => api.invoke('music:track', name),
+      onClose: () => closeArcade(),
+    };
+    controller = kind === 'study' ? Arcade.createStudyController({ ...shared, study }) : Arcade.createArcadeController({
+      ...shared,
       onAwardXp: (xp, info) => {
         if (info) api.storage.set('lastGame', { gameId: info.gameId, score: info.score, isNewBest: Boolean(info.isNewBest), at: Date.now() });
         if (xp > 0) api.kip.awardXp(xp);
       },
-      onClose: () => closeArcade(),
     });
     return controller;
   }
+
+  // ---------------------------------------------------------------- the study games
+  // They ask the person's own Study Hub cards. PolyKit picks the cards and keeps every review; there is no Kip XP for
+  // playing, and no break is needed. That they open from the Study Hub is said in Help (app/help.js).
+  const study = {
+    decks: () => api.invoke('study:decks'),
+    queue: (opts) => api.study.queue(opts),
+    ask: (host, opts) => api.study.mountQuestion(host, opts),
+    card: (deckId, cardId) => api.cards.read(deckId, cardId),
+    picture: (ref) => api.attachments.read(ref),
+    open: (deckId, cardId) => api.navigate.open({ kind: 'card', id: deckId, anchor: cardId }),
+  };
+  const openStudy = (opts = {}) => openStage('study')?.open(opts);
+  const GAME_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="17.5" cy="13" r="1" fill="currentColor"/></svg>';
+  api.surfaces.addAction({ surface: 'study.ribbon.study', id: 'study-games', label: 'Study Games', title: 'Play with your own cards', icon: GAME_ICON, run: () => openStudy() });
+  api.content.addAction({ id: 'study-games', label: 'Play with These Cards', on: ['deck'], run: ({ ids }) => openStudy({ deckIds: ids }) });
 
   /** Free play: every unlocked game, no Kip XP. `labels` ({ header, mode, note }) re-titles the menu. */
   function openMenu(labels) {
@@ -110,7 +134,7 @@ PolyKitAddons.register('kip-arcade', async (api) => {
     if (now.focusCompleted && !before.focusCompleted) api.storage.set('breakGame', pickBreakGame());
     if (before.phase !== 'focus' && now.phase === 'focus') {
       api.storage.remove('breakGame');
-      if (stage?.isOpen()) controller?.notifyBreakOver(); // the Kip in the game says so
+      if (stage?.isOpen()) controller?.notifyBreakOver?.(); // the Kip in the game says so
     }
   });
 
@@ -123,7 +147,6 @@ PolyKitAddons.register('kip-arcade', async (api) => {
     openStage()?.launchGame(gameId, { mode: 'pomodoro' });
   }
 
-  const GAME_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="17.5" cy="13" r="1" fill="currentColor"/></svg>';
   // A break is earned when a finished focus session started it.
   const earned = (now) => now.phase !== 'focus' && now.focusCompleted;
   api.pomodoro.addAction({
@@ -210,5 +233,6 @@ PolyKitAddons.register('kip-arcade', async (api) => {
   if (window.KipArcadeHelp) {
     api.help.addPages(window.KipArcadeHelp.pages);
     api.help.addSections('pomodoro', window.KipArcadeHelp.pomodoroSections);
+    api.help.addSections('study-hub', window.KipArcadeHelp.studySections);
   }
 });
