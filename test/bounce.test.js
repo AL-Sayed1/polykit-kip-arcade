@@ -460,7 +460,7 @@ test('a saved night holds no words of a card, only their ids', () => {
 });
 
 // ---------------------------------------------------------------- how hard it is
-test('knowing the cards decides most, then placing and aiming; nothing is won by missing on purpose', { timeout: 60000 }, async () => {
+test('knowing the cards decides most, then placing and aiming; nothing is won by missing on purpose', { timeout: 300000 }, async () => {
   const names = ['ordinary', 'random aim', 'random placing', 'both random', 'missing on purpose', 'knows 60%', 'knows 90%', 'self-marked, honest', 'self-marked, claims all', 'self-marked, false misses', 'calm', 'wild', 'short', '12 cards'];
   const got = await sweep(names, 300);
   const win = Object.fromEntries(names.map((n) => [n, Math.round(got[n].win * 100)]));

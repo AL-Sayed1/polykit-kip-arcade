@@ -225,7 +225,7 @@ inWindow('they can be saved as a file and brought back, and a wrong file changes
   life().bits = 321;
   const names = life().kips.map((k) => k.name);
   await menu('btn-arcade-kiplings-save');
-  await w.until(() => fs.existsSync(copy), 'the file');
+  await w.until(() => fs.existsSync(copy) && !w.state().panel, 'the file, and the room again');
   assert.equal(JSON.parse(fs.readFileSync(copy, 'utf8')).kind, 'kip-arcade-kiplings');
   life().bits = 5;
   life().kips[0].name = 'Somebody';
