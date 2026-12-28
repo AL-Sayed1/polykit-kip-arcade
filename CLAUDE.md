@@ -2,7 +2,7 @@
 
 These rules are binding for every AI session in this repository. Read `handover.md` for how the addon is built.
 
-This repo is **AL-Sayed1/polykit-kip-arcade**: the official PolyKit addon with five pixel-art arcade games for Pomodoro breaks. It runs inside [PolyKit](https://github.com/AL-Sayed1/polykit) and talks to it **only through PolyKit's public addon API**. PolyKit itself is in a separate repo (`../polykit` when cloned next to this one).
+This repo is **AL-Sayed1/polykit-kip-arcade**: the official PolyKit addon with five pixel-art arcade games for Pomodoro breaks and two study games over the person's own cards. It runs inside [PolyKit](https://github.com/AL-Sayed1/polykit) and talks to it **only through PolyKit's public addon API**. PolyKit itself is in a separate repo (`../polykit` when cloned next to this one).
 
 ## 1. Git and releases
 
@@ -21,7 +21,8 @@ This repo is **AL-Sayed1/polykit-kip-arcade**: the official PolyKit addon with f
 
 ## 3. How the games open, and the cheat code
 
-- The games open only on an earned Pomodoro break, or from the cheat code `iddqd` typed in full in Spotlight (free play, no XP). It is a plain check in `app/app.js` (`CHEAT_CODE`): the whole search, trimmed and in any case, must be the code. Never a prefix, never inside another search.
+- The five break games open only on an earned Pomodoro break, or from the cheat code `iddqd` typed in full in Spotlight (free play, no XP). It is a plain check in `app/app.js` (`CHEAT_CODE`): the whole search, trimmed and in any case, must be the code. Never a prefix, never inside another search.
+- The study games (Kiplings and Bounce Back) open from the Study Hub, by **Study Games** in its ribbon or **Play with These Cards** in a deck's menu. The free-play hall behind the cheat code has a board that leads to them, and the study hall one back only for whoever came that way. A break never shows them.
 - Do not add any other way in: no Spotlight entry for `arcade` or game names, no shortcut, no page.
 - The cheat code is an easter egg: it may be in code and tests, but Help, README and release notes never mention it.
 - No personal data in the repo. Test data is made up.
@@ -34,8 +35,9 @@ This repo is **AL-Sayed1/polykit-kip-arcade**: the official PolyKit addon with f
 - The arcade is painted on one canvas (`arcade/screen.js`) at a whole number of screen pixels per pixel. Its buttons are real, invisible `<button>` elements laid over the painted ones, so keyboards and screen readers work. Text goes into the page with `textContent`, never as markup.
 - Pictures and recordings are made from sources in this repo: change `.art/*.px.js` or `.music/*.py` and build again (`handover.md`), never the files in `assets/` or `music/`. Kip in `arcade/kip/` is a copy of PolyKit's: refresh it with `node .art/build.js kip`, never edit it here.
 - Each game stays about studying, Kip or the app.
+- Kiplings never ask for attention: no hunger, illness, sadness, death, streak, clock or reminder, and a year away changes nothing. Nothing at their home may make studying easier or change the schedule.
 - Text the player sees has **no em or en dashes** (`test/polish.test.js` checks it), and Kip's lines are short and in character.
-- Addon data lives in `api.storage` (removed with the addon). Never write PolyKit's files or settings.
+- Addon data lives in `api.storage`, and the Kiplings in `api.data` (`kiplings.json`, written only by `main.js`). Both are removed with the addon. Never write PolyKit's files or settings.
 
 ## 5. Verify before you commit
 

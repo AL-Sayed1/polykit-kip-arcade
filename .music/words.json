@@ -38,5 +38,7 @@
   "seed": 2532055883,
   "words": [ "bake", "tug", "billow", "rug", "haystack", "lunchbox", "napkin", "tongue", "dustpan", "trivet", "gasket", "submarine"
  ]
- }
+ },
+  "kiplings": {"seed": 4098194418, "words": ["popcorn", "cluck", "sponge", "gasket", "mantis", "toothbrush", "bingo", "toffee", "marsh", "mushroom", "cobweb", "daisy"]},
+  "kiplings_olympics": {"seed": 529137199, "words": ["chisel", "inlet", "telephone", "lagoon", "broth", "gingham", "pretzel", "dangle", "trout", "skillet", "fridge", "tiptoe"]}
 }

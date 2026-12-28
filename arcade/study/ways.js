@@ -72,10 +72,10 @@
 
     // ---------------------------------------------------------------- the ways
     /** A card nothing can mark but the player: turn it over, then say how it went. */
-    function self(card, { answer, give, back }) {
+    function self(card, { answer, give, back, missed }) {
       answer.append(plain(card.answerText) ? el('p', 'kip-arcade-question-back', card.answerText) : el('p', 'kip-arcade-question-more', 'This card has no answer written on it.'));
       if (card.explanation) answer.append(el('p', 'kip-arcade-question-more', card.explanation));
-      if (!back) answer.append(el('p', 'kip-arcade-question-hint', 'You mark this one yourself. If you missed it you still get the peg, and the card comes back.'));
+      if (!back) answer.append(el('p', 'kip-arcade-question-hint', `You mark this one yourself. If you missed it, ${missed}.`));
       const rate = (i) => { if (open()?.revealed) give({ verdict: VERDICTS[i].verdict, share: VERDICTS[i].share, tag: VERDICTS[i].verdict, self: true }); };
       const buttons = VERDICTS.map((v, i) => { const b = button(v.label, `Key ${i + 1}`, 'kip-arcade-question-rate', () => rate(i)); b.dataset.verdict = v.verdict; return b; });
       const turn = () => { if (!open() || open().revealed) return; audio.reveal(); turnOver(answer, buttons); };

@@ -4,16 +4,57 @@
   'use strict';
   const inNode = typeof module !== 'undefined' && Boolean(module.exports);
   const parts = (root.KipArcadeParts = root.KipArcadeParts || {});
-  const { still, clamp } = parts.kipPixel;
+  const { G, canvas, still, clamp } = parts.kipPixel;
   const { pic } = parts.images;
   const { draw, width, wrap } = parts.text;
   const { tint, pool } = parts.fx;
-  const { smallTitle } = parts.titles;
   const { drawMini } = parts.miniKip;
-  const { box, line, blink, score } = parts.menus;
+  const menus = parts.menus;
+  const { box, line, blink, score } = menus;
+  const { standing } = parts.kiplingRoomView;
   const { BOSSES, GADGET_IDS, TOOL_IDS, isTool, told } = parts.bounceRules;
   const { drawThing, drawTool, drawBadge, drawBoss, COLORS } = parts.bounceView;
   const { BOSS_ORDER } = parts.bounceScenes;
+
+  // ---------------------------------------------------------------- the screen of Bounce Back's cabinet, which plays by itself
+  const APART = 32; // from one bulb to the next: twenty of them along the 640 pixels of the city
+  const hang = (n) => 29 + ((n * 7) % 3) * 3;
+  let tiny = null;
+  /** The city goes by while a spark hops from bulb to bulb; behind it the windows are lit. */
+  function smallCity(w, h, t) {
+    const [sky, dark, lit] = ['bounce/sky', 'bounce/city', 'bounce/citylit'].map(pic);
+    if (!sky || !dark || !lit) return null;
+    const run = still() ? 236 : (Math.floor(t / 44) * 2) % 640;
+    tiny ||= { c: canvas(w, h), run: -1 };
+    if (tiny.run === run) return tiny.c;
+    tiny.run = run;
+    const g = new G(tiny.c.getContext('2d'));
+    const at = 36; // where the spark is on the screen
+    const strip = (img, from, x0, x1, top) => { for (let x = x0; x < x1;) { const sx = (((from + x) % 640) + 640) % 640; const n = Math.min(x1 - x, 640 - sx); g.x.drawImage(img, sx, top, n, h, x, 0, n, h); x += n; } };
+    strip(sky, Math.round(run * 0.4), 0, w, 26);
+    strip(dark, run - at, at, w, 34);
+    strip(lit, run - at, 0, at, 34);
+    const height = (d) => { const n = Math.floor((run - d) / APART); const u = (run - d) / APART - n; return hang(n + 20) * (1 - u) + hang(n + 21) * u - 9 - Math.sin(u * Math.PI) * 11; };
+    const first = Math.floor((run - at) / APART);
+    for (let n = first; n <= first + 3; n += 1) { const x = n * APART - run + at; drawThing(g, 'card', x, hang(n + 20), x <= at); }
+    if (!still()) for (let d = 22; d > 0; d -= 3) g.circ(at - d, Math.round(height(d)), d > 12 ? 0 : 1, d > 12 ? '#a84f28' : '#ffb340');
+    const img = pic('bounce/spark');
+    if (img) g.x.drawImage(img, (run >> 1) % 4 * 19, 0, 19, 19, at - 9, Math.round(height(0)) - 9, 19, 19);
+    return tiny.c;
+  }
+
+  /** Its name over the cabinet, in its own light; a spark hops along the letters and back again. */
+  function drawBeacon(g, x, y, t, hot) {
+    pool(g, x + 56, y + 32, hot ? 86 : 74, '#ffb340', hot ? 0.09 : 0.06, 4);
+    g.img(pic('title/beacon'), x, y);
+    const n = still() ? 5 : (t / 420) % 10; // five hops there, five back
+    const u = n < 5 ? n : 10 - n;
+    const sx = Math.round(x + 11 + u * 17);
+    const sy = Math.round(y + 4 - Math.sin((u % 1) * Math.PI) * 6);
+    pool(g, sx, sy, 15, '#ffb340', 0.14, 3);
+    const img = pic('bounce/spark');
+    if (img) g.x.drawImage(img, (still() ? 0 : Math.floor(t / 40) % 4) * 19, 0, 19, 19, sx - 9, sy - 9, 19, 19);
+  }
 
   /** The longest start of a text that fits, with dots when something is missing. */
   function fitted(text, room, size) {
@@ -26,40 +67,60 @@
   // ---------------------------------------------------------------- the study hall
   const HALL = { text: '#d6fffa', hot: '#ffb45c', dim: '#7b58c9', edge: '#05040f', bar: '#30246a' };
   const CHALK = { text: '#dfeedd', hot: '#ffd970', dim: '#7fa595', good: '#8fe0b8', bad: '#ff9c8c' };
-  const cabinetAt = (s) => ({ x: Math.round(s.W / 2) - 40, y: s.H - 192, w: 80, h: 152 });
-  const SCREEN_HOLE = { x: 12, y: 29, w: 56, h: 44 };
+  // The Kiplings have the middle and the largest cabinet; Bounce Back has a sign with its own light. x, y: the cabinet, from
+  // the middle and the bottom; name: the letters over it, which can be clicked too; hole: where its screen is; stand: where
+  // Kip waits.
+  const CABINETS = {
+    kiplings: { pic: 'cabinet/kiplings', x: -68, y: -184, w: 136, name: { x: -118, w: 236 }, hole: { x: 21, y: 22, w: 94, h: 56 }, play: 5, stand: 104 },
+    bounce_back: { pic: 'cabinet/bounce', x: 140, y: -192, w: 80, name: { x: 124, w: 112 }, hole: { x: 12, y: 29, w: 56, h: 44 }, play: 4, stand: 180 },
+  };
+  const TOP = 250; // where the names begin, from the bottom
+  const cabinetAt = (id) => (s) => ({ x: Math.round(s.W / 2) + CABINETS[id].name.x, y: s.H - TOP, w: CABINETS[id].name.w, h: TOP - 40 });
+  const standAt = (id) => (s) => Math.round(s.W / 2) + CABINETS[id].stand;
+  const CROWD = [[-93, -35], [-139, -31], [-186, -36]]; // where three of them stand, from the middle and the bottom
 
   const FOR_FUN = 'These games are for fun: extra practice for when you want a game and not drills. Do not rely on them to study.';
-  /** walker: the small Kip. */
-  function drawHall(g, screen, { item, corner, meta, best, walker, look, t }) {
+  /** cabinets: their buttons, each with `game` (from the catalogue) and `note`, its best score or what else there is to say. shown: the one the texts are about. sign: the button of the board to the break games, if there is one. crowd: the genes of three Kiplings. walker: the small Kip. */
+  function drawHall(g, screen, { cabinets, shown, sign, corner, crowd, walker, look, t }) {
     const { W, H } = screen;
     g.rect(0, 0, W, H, HALL.edge);
     const [ox, oy] = [Math.round((W - 640) / 2), H - 360];
     g.img(pic('title/study'), ox, oy);
-    draw(g, W / 2, H - 250, 'STUDY GAMES', { color: HALL.text, edge: HALL.edge, align: 'c', scale: 3 });
-    draw(g, W / 2, H - 222, 'YOUR OWN CARDS, AND SOMETHING THAT LIGHTS UP', { color: HALL.hot, edge: HALL.edge, align: 'c' });
+    draw(g, W / 2, H - 266, 'STUDY GAMES', { color: HALL.text, edge: HALL.edge, align: 'c' });
+    const left = Math.round(W / 2) - 118;
+    pool(g, W / 2, H - 218, 132, '#7b58c9', 0.07, 5);
+    g.img(pic('title/shelf'), left, H - 360);
+    g.img(pic('logo/kiplings'), left, H - 270);
     // the blackboard says what these games are, and what they are not
-    const [bx, by] = [ox + 181, oy + 188];
+    const [bx, by] = [ox + 169, oy + 188];
     g.img(pic('title/forfun'), bx - 62, by + 3);
     draw(g, bx + 10, by + 5, 'FOR FUN!', { color: CHALK.hot, align: 'c', scale: 2 });
     ['EXTRA PRACTICE FOR WHEN', 'YOU WANT A GAME'].forEach((l, i) => draw(g, bx, by + 27 + i * 10, l, { color: CHALK.text, align: 'c' }));
     ['DO NOT RELY ON IT', 'TO ACTUALLY STUDY'].forEach((l, i) => draw(g, bx, by + 53 + i * 10, l, { color: CHALK.bad, align: 'c' }));
-    const hot = screen.hot === item.id;
-    const y = item.y - (hot ? 3 : 0);
-    if (hot) pool(g, item.x + 40, y + 50, 58, '#7b58c9', 0.1, 4);
-    const hole = SCREEN_HOLE;
-    g.rect(item.x + hole.x, y + hole.y, hole.w, hole.h, '#05040f');
-    const small = smallTitle(meta.id, hole.w, hole.h);
-    if (small) {
-      g.img(small, item.x + hole.x, y + hole.y);
-      if (!hot) tint(g, item.x + hole.x, y + hole.y, hole.w, hole.h, '#05040f', 0.35);
-      else if (blink(t, 480)) draw(g, item.x + 40, y + hole.y + 33, 'PLAY', { color: '#ffffff', edge: '#05040f', align: 'c' });
+    for (const item of cabinets) {
+      const it = CABINETS[item.game.id];
+      const { hole, play, pic: picture } = it;
+      const x = Math.round(W / 2) + it.x;
+      const mid = x + it.w / 2;
+      const hot = screen.hot === item.id;
+      const y = H + it.y - (hot ? 3 : 0);
+      if (!item.game.room) drawBeacon(g, mid - 56, y - 57, t, hot);
+      if (hot) pool(g, mid, y + 50, it.w * 0.54, '#7b58c9', 0.1, 4);
+      g.rect(x + hole.x, y + hole.y, hole.w, hole.h, '#05040f');
+      const small = item.game.room ? parts.kiplingRoomView.smallRoom(hole.w, hole.h, t) : smallCity(hole.w, hole.h, t);
+      if (small) {
+        g.img(small, x + hole.x, y + hole.y);
+        if (hot && blink(t, 480)) draw(g, mid, y + hole.y + play, 'PLAY', { color: '#ffffff', edge: '#05040f', align: 'c' });
+      }
+      g.img(pic(picture), x, y);
+      if (hot && !item.game.room) for (const [dx, dy] of [[2, 1], [76, 1]]) g.rect(x + dx, y + dy, 2, 22, '#ffffff');
     }
-    g.img(pic('cabinet/bounce'), item.x, y);
-    if (hot) for (const [dx, dy] of [[2, 1], [76, 1]]) g.rect(item.x + dx, y + dy, 2, 22, '#ffffff');
+    if (sign) menus.drawSign(g, screen, sign, { title: 'BREAKS', about: 'FIVE GAMES', way: -1, t, who: (x, y) => drawMini(g, x, y, { look, t, pose: 'stand', face: screen.hot === sign.id ? 'happy' : 'open' }) });
+    const pets = cabinets.find((it) => it.game.room);
+    standing(g, crowd.map((genes, i) => ({ genes, x: Math.round(W / 2) + CROWD[i][0], y: H + CROWD[i][1] })), t, { to: { x: walker.x, y: H - 60 }, glad: screen.hot === pets.id });
     drawMini(g, walker.x, H - 34, { look, t, pose: walker.moving ? 'run' : 'stand', face: walker.moving ? 'open' : 'happy', lean: walker.moving ? walker.facing : 0 });
-    draw(g, W / 2, H - 24, meta.tagline, { color: HALL.text, edge: HALL.edge, align: 'c' });
-    draw(g, W / 2, H - 13, best > 0 ? `BEST ${score(best)}` : 'NO SCORE YET', { color: HALL.hot, edge: HALL.edge, align: 'c' });
+    draw(g, W / 2, H - 24, shown.game.tagline, { color: HALL.text, edge: HALL.edge, align: 'c' });
+    draw(g, W / 2, H - 13, shown.note, { color: HALL.hot, edge: HALL.edge, align: 'c' });
     for (const it of corner) draw(g, it.x + it.w - 2, it.y + 4, it.label.toUpperCase(), { size: 's', color: screen.hot === it.id ? HALL.hot : HALL.text, edge: HALL.edge, align: 'r' });
   }
 
@@ -72,6 +133,8 @@
   const startAt = (s) => { const b = boardAt(s); return { x: b.x + 118, y: b.y + 207, w: 110, h: 16 }; };
   const backAt = (s) => { const b = boardAt(s); return { x: b.x + 18, y: b.y + 207, w: 70, h: 16 }; };
   const scrollAt = (way) => (s) => { const b = boardAt(s); return { x: b.x + 320, y: b.y + (way < 0 ? 46 : 46 + ROW * (ROWS - 1)), w: 12, h: ROW }; };
+  const findAt = (s) => { const b = boardAt(s); return { x: b.x + 214, y: b.y + 20, w: 92, h: 13 }; };
+  const clearAt = (s) => { const b = boardAt(s); return { x: b.x + 306, y: b.y + 20, w: 13, h: 13 }; };
   const COLUMNS = { due: 228, new: 262, all: 298 }; // where their numbers end, in a row
   const VALUE = { from: 112, to: 306 };
   const kipAt = (s) => { const b = boardAt(s); return { x: b.x + 414, y: b.y + 214 }; };
@@ -85,25 +148,36 @@
 
   /**
    * rows: the deck buttons on it now, each { deck } or { all: true } with `on`. options: { label, value }. summary: lines of
-   * chalk about tonight's cards. saves: whether answers count as reviews. more: whether decks are hidden above and below.
+   * chalk about tonight's cards. find: the text field, and clear: the cross that empties it. saves: whether answers count as reviews. more: whether decks are hidden above and below.
    */
-  function drawDecks(g, screen, { rows, options, start, back, scroll, summary, saves, actor, t, empty }) {
+  function drawDecks(g, screen, { title = "TONIGHT'S CARDS", rows, options, start, back, scroll, find, clear, none, summary, saves, actor, t, empty }) {
     const { W, H } = screen;
     const b = boardAt(screen);
     g.rect(0, 0, W, H, '#05060f');
     g.img(pic('title/decks'), b.x - 80, b.y - 90);
     const at = (x, y, text, o) => draw(g, b.x + x, b.y + y, text, { color: CHALK.text, ...o });
-    at(22, 20, "TONIGHT'S CARDS", { scale: 2 });
+    at(22, 20, title, { scale: 2 });
     const head = (x, text) => at(18 + x, 36, text, { size: 's', color: CHALK.dim, align: 'r' });
     if (!empty) { head(COLUMNS.due, 'DUE'); head(COLUMNS.new, 'NEW'); head(COLUMNS.all, 'ALL'); }
+    if (find) {
+      // a chalk line under what is typed, and a magnifying glass
+      const color = screen.hot === find.id ? CHALK.hot : CHALK.dim;
+      const [x, y] = [find.x - 14, find.y];
+      for (let i = 0; i < find.w + 27; i += 1) if ((i * 7) % 13) g.rect(x + i, y + 13 + ((i * 5) % 17 === 0 ? 1 : 0), 1, 1, color);
+      g.grid(x + 1, y + 4, '.ccc...\nc...c..\nc...c..\nc...c..\n.ccc...\n....cc.\n.....cc', { c: color });
+      // under a panel the field itself is away, and its words are painted
+      if (!find.el.isConnected) draw(g, find.x, find.y + 4, fitted(find.field.value || find.field.holder, find.w), { color: CHALK.dim });
+      if (clear) draw(g, clear.x + 4, clear.y + 4, 'x', { color: screen.hot === clear.id ? CHALK.hot : CHALK.text });
+    }
+    if (none) none.forEach((l, i) => at(173, 74 + i * 13, l, { color: i ? CHALK.dim : CHALK.text, align: 'c' }));
     if (empty) wrap(empty, 280).forEach((l, i) => at(173, 70 + i * 12, l, { align: 'c' }));
     for (const it of rows) {
       const hot = screen.hot === it.id;
       const color = hot ? CHALK.hot : it.on ? CHALK.text : CHALK.dim;
       if (hot) g.rect(it.x - 3, it.y, it.w + 4, it.h, '#24483f');
       tick(g, it.x + 2, it.y + 2, it.on, color);
-      draw(g, it.x + 18, it.y + 3, fitted(it.title.toUpperCase(), 180 - (it.paused ? 40 : 0)), { color });
-      if (it.paused) draw(g, it.x + 196, it.y + 4, 'PAUSED', { size: 's', color: CHALK.dim, align: 'r' });
+      draw(g, it.x + 18, it.y + 3, fitted(it.title.toUpperCase(), 180 - (it.paused ? 40 : it.code ? width(it.code, 's') + 10 : 0)), { color });
+      if (it.paused || it.code) draw(g, it.x + 196, it.y + 4, it.paused ? 'PAUSED' : it.code, { size: 's', color: CHALK.dim, align: 'r' });
       for (const k of ['due', 'new', 'all']) draw(g, it.x + COLUMNS[k], it.y + 3, String(it.counts[k]), { color: it.counts[k] ? color : CHALK.dim, align: 'r' });
     }
     for (const it of scroll) draw(g, it.x + 3, it.y + 3, it.way < 0 ? '^' : 'v', { color: screen.hot === it.id ? CHALK.hot : CHALK.text });
@@ -237,7 +311,7 @@
     draw(g, Math.round(screen.W / 2 - w / 2) + 12, Math.round(screen.H / 2) - 4, `${text.toUpperCase()}${dots}`, { color: colors.text });
   }
 
-  const api = { FOR_FUN, drawHall, cabinetAt, ROWS, deckRow, optRow, startAt, backAt, scrollAt, stepAt, kipAt, drawDecks, PAGES, howButton, drawHow, askAt, drawAsk, drawWaiting, HALL };
+  const api = { FOR_FUN, drawHall, cabinetAt, standAt, ROWS, findAt, clearAt, deckRow, optRow, startAt, backAt, scrollAt, stepAt, kipAt, drawDecks, PAGES, howButton, drawHow, askAt, drawAsk, drawWaiting, HALL };
   parts.deskScenes = api;
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

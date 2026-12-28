@@ -12,7 +12,18 @@ test('everything the player reads is free of em and en dashes', () => {
   for (const { name } of Object.values(songs.LOFI_SONGS)) assert.doesNotMatch(name, /[\u2013\u2014]/);
   const study = path.join(__dirname, '..', 'arcade', 'study');
   const files = fs.readdirSync(study).filter((f) => f !== 'answerCheck.js').map((f) => `arcade/study/${f}`); // the copy of PolyKit's marking reads dashes in answers
-  for (const file of ['app/help.js', 'app/showcase.js', 'app/app.js', 'addon.json', 'listing.json', 'arcade/games/bounceBack.js', ...files]) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), /[\u2013\u2014]/, file);
+  const pets = fs.readdirSync(path.join(__dirname, '..', 'arcade', 'kiplings')).map((f) => `arcade/kiplings/${f}`);
+  for (const file of ['app/help.js', 'app/showcase.js', 'app/app.js', 'addon.json', 'listing.json', 'arcade/games/bounceBack.js', 'arcade/games/kiplings.js', ...files, ...pets]) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), /[\u2013\u2014]/, file);
+});
+
+test('every drawing call in Kiplings names something the brush can do', () => {
+  const proto = Object.getOwnPropertyNames(kipPixel.G.prototype);
+  const can = new Set(['createImageData', 'putImageData', ...proto, // the two of a bare canvas, which closeView.js also calls g
+    ...Object.keys(new kipPixel.G({ fillRect() {}, canvas: {} }))]);
+  const dir = path.join(__dirname, '..', 'arcade');
+  for (const file of [...fs.readdirSync(path.join(dir, 'kiplings')).map((f) => `kiplings/${f}`), 'games/kiplings.js']) {
+    for (const [, name] of fs.readFileSync(path.join(dir, file), 'utf8').matchAll(/(?<![\w.])g\.(\w+)\(/g)) assert.ok(can.has(name), `${file}: g.${name}`);
+  }
 });
 
 test('the screen always has room for the 480 x 270 a game is drawn for', () => {
@@ -41,6 +52,8 @@ test('the buttons of the study games keep apart too', () => {
   const B = bounceScenes;
   const three = (at, n) => Array.from({ length: n }, (_, i) => at(i, n));
   const screens = {
+    hall: [...['kiplings', 'bounce_back'].map(D.cabinetAt), menus.signAt(-1)],
+    'break hall': [...[0, 1, 2, 3, 4].map(menus.cabinetAt), menus.signAt(1)],
     title: three(menus.titleLine, 6),
     pause: three(menus.pauseLine, 7),
     options: three(menus.optionRow, 4),

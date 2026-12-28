@@ -20,6 +20,13 @@
   }
 
   /** onFrame(dt) runs every frame; onKey(type, event) and onPointer(type, x, y, event) get what the buttons do not take. */
+  // A button that appears under a pointer nobody moved must not take the focus from the one the menu starts on. So the
+  // pointer is known before a screen opens, and from one screen to the next.
+  const mouse = { at: null, moved: false };
+  const spot = (e) => (Number.isFinite(e.clientX) ? `${e.clientX},${e.clientY}` : null);
+  root.addEventListener?.('pointermove', (e) => { const at = spot(e); mouse.moved = mouse.at !== null && at !== mouse.at; mouse.at = at; }, true);
+  const resting = (e) => { const at = spot(e); return at !== null && (mouse.at === null || (at === mouse.at && !(e.type === 'pointermove' && mouse.moved))); };
+
   function createScreen({ host, className = '', onFrame, onKey, onPointer }) {
     host.innerHTML = `
       <div class="kip-arcade-crt-shell ${className}">
@@ -60,6 +67,7 @@
         g.x.imageSmoothingEnabled = false; // a canvas forgets this when it is resized
         if (out.width !== next.W * k || out.height !== next.H * k) { out.width = next.W * k; out.height = next.H * k; }
       }
+      view.style.setProperty('--u', `${next.s}px`);
       view.style.width = `${Math.round(next.W * next.s)}px`;
       view.style.height = `${Math.round(next.H * next.s)}px`;
       // In the middle, but on whole pixels of the display: what lies on the picture stays sharp too.
@@ -84,17 +92,40 @@
 
     /**
      * Puts buttons on the screen. Each: { id, label, at(screen) -> { x, y, w, h }, onClick(event, xInside), data, group, disabled }.
+     * `field`: a text field instead, { value, holder, onInput(text) }; it stays the same element, so typing goes on.
      * `group` names a wrapper with that id, hidden and shown with showGroup. focus: the id to start on.
      */
-    // A button that appears under a pointer nobody moved must not take the focus from the one the menu starts on.
-    let rest = null;
-    const resting = (e) => { const at = `${e.clientX},${e.clientY}`; const same = Number.isFinite(e.clientX) && rest === at; rest = at; return same; };
+    const fields = new Map();
+    function field(it) {
+      let el = fields.get(it.id);
+      if (!el) {
+        el = root.document.createElement('input');
+        el.type = 'text';
+        el.className = 'kip-arcade-field';
+        el.id = it.id;
+        el.autocomplete = 'off';
+        el.spellcheck = false;
+        el.maxLength = 60;
+        el.addEventListener('focus', () => { self.hot = it.id; });
+        el.addEventListener('blur', () => { if (self.hot === it.id) self.hot = null; });
+        el.addEventListener('input', () => it.field.onInput(el.value));
+        el.addEventListener('pointerdown', (e) => e.stopPropagation?.());
+        fields.set(it.id, el);
+      }
+      el.setAttribute('aria-label', it.label);
+      el.placeholder = it.field.holder || '';
+      if (el.value !== it.field.value) el.value = it.field.value;
+      return el;
+    }
+    const typing = () => [...fields.values()].some((el) => el === root.document.activeElement);
 
     function setButtons(list, { focus = null } = {}) {
-      ui.replaceChildren();
+      for (const id of [...fields.keys()]) if (!list.some((it) => it.field && it.id === id)) { fields.get(id).remove(); fields.delete(id); }
+      for (const n of [...ui.children]) if (![...fields.values()].includes(n)) n.remove();
       self.hot = null;
       const groups = new Map();
       items = list.map((it) => {
+        if (it.field) { const el = field(it); if (el.parentNode !== ui) ui.appendChild(el); return { ...it, el }; }
         const el = root.document.createElement('button');
         el.type = 'button';
         el.className = 'kip-arcade-hit';
@@ -102,8 +133,10 @@
         el.textContent = it.label;
         if (it.disabled) el.disabled = true;
         for (const [k, v] of Object.entries(it.data || {})) el.dataset[k] = v;
-        el.addEventListener('pointerenter', (e) => { if (it.disabled || resting(e)) return; if (sheetOpen()) { self.hot = it.id; it.onHot?.(); } else el.focus?.({ preventScroll: true }); });
-        el.addEventListener('pointerleave', () => { if (sheetOpen() && self.hot === it.id) self.hot = null; });
+        const over = (e) => { if (it.disabled || self.hot === it.id || resting(e)) return; if (sheetOpen() || typing()) { self.hot = it.id; it.onHot?.(); } else el.focus?.({ preventScroll: true }); };
+        el.addEventListener('pointerenter', over);
+        el.addEventListener('pointermove', over);
+        el.addEventListener('pointerleave', () => { if (self.hot === it.id && (sheetOpen() || typing())) self.hot = typing() ? root.document.activeElement.id : null; });
         el.addEventListener('focus', () => { self.hot = it.id; it.onHot?.(); });
         el.addEventListener('blur', () => { if (self.hot === it.id) self.hot = null; });
         el.addEventListener('click', (e) => { e.stopPropagation?.(); it.onClick?.(e, e.detail ? at(e).x - it.x : null); });
@@ -163,7 +196,7 @@
     const pointer = (type) => (e) => {
       const p = at(e);
       Object.assign(self.pointer, p, { inside: type !== 'leave' });
-      if (e.target?.closest?.('.kip-arcade-hit') && type !== 'move') return;
+      if (e.target?.closest?.('.kip-arcade-hit, .kip-arcade-field') && type !== 'move') return;
       if (inSheet(e) && type !== 'move') return;
       onPointer?.(type, p.x, p.y, e);
     };
@@ -192,9 +225,18 @@
       if (gone) return;
       const dt = last ? Math.min(LONGEST_STEP, Math.max(0, now - last)) : 16;
       last = now;
-      onFrame?.(dt);
-      present();
-      raf = root.requestAnimationFrame(frame);
+      raf = root.requestAnimationFrame(frame); // asked for first: a frame that goes wrong must not be the last one
+      try { onFrame?.(dt); present(); } catch (err) { failed(err); }
+    }
+    let told = '';
+    /** What a frame changed about the brush is put back, and each fault is reported once. */
+    function failed(err) {
+      g?.x.setTransform?.(1, 0, 0, 1, 0, 0);
+      if (g) { g.x.globalAlpha = 1; g.x.globalCompositeOperation = 'source-over'; }
+      if (String(err?.message) === told) return;
+      told = String(err?.message);
+      if (!root.reportError) throw err;
+      root.reportError(err);
     }
 
     function destroy() {

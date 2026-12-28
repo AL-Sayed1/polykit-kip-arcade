@@ -15,6 +15,16 @@
   --hot: #ffb340;
   --good: #45ceb4;
   --edge: #040811;
+  --faint: #4a6d86;
+  /* what it is made of, so that another panel can be made of something else */
+  --cap: url('../assets/bounce/cap.png');
+  --field: url('../assets/bounce/field.png');
+  --fieldmore: url('../assets/bounce/fieldmore.png');
+  --fieldlit: url('../assets/bounce/fieldlit.png');
+  --keysteel: url('../assets/bounce/keysteel.png');
+  --keysteelhot: url('../assets/bounce/keysteelhot.png');
+  --keydark: url('../assets/bounce/keydark.png');
+  --keydarkhot: url('../assets/bounce/keydarkhot.png');
 
   position: absolute;
   top: 0;
@@ -94,7 +104,7 @@
 .kip-arcade-question-deck { margin-inline-start: auto; color: var(--dim); }
 .kip-arcade-question :is(.kip-arcade-question-front, .kip-arcade-question-wait) { padding-top: calc(5 * var(--u)); line-height: calc(14 * var(--u)); text-wrap: pretty; white-space: pre-line; }
 .kip-arcade-question-answer::before { content: ''; display: block; height: calc(6 * var(--u)); margin: calc(6 * var(--u)) calc(-6 * var(--u)) calc(5 * var(--u)); background: url('../assets/bounce/wire.png') 0 0 / calc(24 * var(--u)) calc(6 * var(--u)) repeat-x; }
-.kip-arcade-question .kip-arcade-question-back { color: #ffd970; line-height: calc(14 * var(--u)); text-wrap: pretty; }
+.kip-arcade-question .kip-arcade-question-back { color: #ffd970; line-height: calc(14 * var(--u)); text-wrap: pretty; white-space: pre-line; }
 .kip-arcade-question .kip-arcade-question-more { padding-top: calc(3 * var(--u)); color: var(--soft); line-height: calc(12 * var(--u)); text-wrap: pretty; }
 .kip-arcade-question .kip-arcade-question-hint { padding-top: calc(5 * var(--u)); color: var(--dim); line-height: calc(12 * var(--u)); text-wrap: pretty; }
 
@@ -133,7 +143,7 @@
   box-sizing: content-box;
   border: solid transparent;
   border-width: calc(3 * var(--u)) calc(3 * var(--u)) calc(4 * var(--u));
-  border-image: url('../assets/bounce/cap.png') 3 3 4 fill / calc(3 * var(--u)) calc(3 * var(--u)) calc(4 * var(--u)) stretch;
+  border-image: var(--cap) 3 3 4 fill / calc(3 * var(--u)) calc(3 * var(--u)) calc(4 * var(--u)) stretch;
   height: calc(5 * var(--u));
   margin: calc(-2 * var(--u)) 0;
   padding: 0 0 0 var(--u);
@@ -155,8 +165,8 @@
 /* ---------------------------------------------------------------- ways to answer */
 .kip-arcade-question-options { display: grid; grid-template-columns: 1fr 1fr; gap: calc(3 * var(--u)) calc(4 * var(--u)); padding-top: calc(8 * var(--u)); margin: 0 calc(-3 * var(--u)); }
 .kip-arcade-question-options.is-wide { grid-template-columns: 1fr; }
-.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-option { --key: url('../assets/bounce/keysteel.png'); justify-content: flex-start; height: auto; min-height: calc(23 * var(--u)); gap: calc(5 * var(--u)); text-align: start; }
-.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-option:is(:hover, :focus-visible) { --key: url('../assets/bounce/keysteelhot.png'); }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-option { --key: var(--keysteel); justify-content: flex-start; height: auto; min-height: calc(23 * var(--u)); gap: calc(5 * var(--u)); text-align: start; }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-option:is(:hover, :focus-visible) { --key: var(--keysteelhot); }
 .kip-arcade-question .kip-arcade-question-option .kip-arcade-question-key { flex: none; margin: calc(-3 * var(--u)) 0 calc(-2 * var(--u)) calc(-1 * var(--u)); line-height: calc(2 * var(--u)); }
 .kip-arcade-question .kip-arcade-question-option .kip-arcade-question-label { flex: 1; text-transform: none; line-height: calc(10 * var(--u)); margin: calc(-1 * var(--u)) 0; }
 .kip-arcade-question-place { flex: none; min-width: calc(16 * var(--u)); text-align: end; color: #ffd970; }
@@ -176,7 +186,7 @@
   margin: calc(8 * var(--u)) calc(-3 * var(--u)) 0;
   padding: 0 calc(4 * var(--u));
   border: calc(4 * var(--u)) solid transparent;
-  border-image: var(--key, url('../assets/bounce/field.png')) 4 fill / calc(4 * var(--u)) stretch;
+  border-image: var(--key, var(--field)) 4 fill / calc(4 * var(--u)) stretch;
   border-radius: 0;
   background: none;
   outline: none;
@@ -186,12 +196,12 @@
   font: inherit;
   line-height: calc(14 * var(--u));
 }
-.kip-arcade-question-field::placeholder { color: #4a6d86; opacity: 1; }
+.kip-arcade-question-field::placeholder { color: var(--faint); opacity: 1; }
 .kip-arcade-question-field.is-right { color: var(--good); }
 .kip-arcade-question-field.is-wrong { color: #ff8470; }
 
-.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-small { --key: url('../assets/bounce/keydark.png'); color: var(--soft); }
-.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-small:is(:hover, :focus-visible) { --key: url('../assets/bounce/keydarkhot.png'); color: var(--text); }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-small { --key: var(--keydark); color: var(--soft); }
+.kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-small:is(:hover, :focus-visible) { --key: var(--keydarkhot); color: var(--text); }
 .kip-arcade-question .kip-arcade-question-small .kip-arcade-question-key { line-height: calc(2 * var(--u)); }
 .kip-arcade-question-key:empty { display: none; }
 .kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-reveal:disabled { opacity: 0.35; }
@@ -209,7 +219,7 @@
 /* ---------------------------------------------------------------- gaps: in a text, beside a name, on a picture */
 .kip-arcade-question .kip-arcade-question-text { padding-top: calc(5 * var(--u)); line-height: calc(24 * var(--u)); white-space: pre-line; }
 .kip-arcade-question .kip-arcade-question-btn.kip-arcade-question-gap {
-  --key: url('../assets/bounce/field.png');
+  --key: var(--field);
   flex: none;
   display: inline-flex;
   vertical-align: middle;
@@ -222,7 +232,7 @@
   color: var(--dim);
 }
 .kip-arcade-question .kip-arcade-question-gap.is-filled { color: #ffffff; }
-.kip-arcade-question .is-lit:is(.kip-arcade-question-gap, .kip-arcade-question-field) { --key: url('../assets/bounce/fieldlit.png'); }
+.kip-arcade-question .is-lit:is(.kip-arcade-question-gap, .kip-arcade-question-field) { --key: var(--fieldlit); }
 .kip-arcade-question .kip-arcade-question-gap.is-lit:not(.is-filled) { color: var(--hot); }
 /* Marked: a green edge round what was right, a red one round what should have been there. */
 .kip-arcade-question :is(.kip-arcade-question-gap, .is-gap).is-right:disabled { --key: url('../assets/bounce/fieldgood.png'); color: var(--good); opacity: 1; }
@@ -270,3 +280,33 @@
   .kip-arcade-question.is-coming, .kip-arcade-question.is-leaving { animation: none; }
   .kip-arcade-question.is-settled { transition: none; }
 }
+
+/* ---------------------------------------------------------------- the same panel in a drill of the Kiplings */
+/* Slate in a wooden frame, on ropes from the shelf above, with keys and lines of wood (.art/kiplingsPlaces.px.js). What is gold, red or
+   green is Bounce Back's. */
+.kip-arcade-question.is-kiplings {
+  --text: #fff3da;
+  --soft: #d9c39c;
+  --dim: #a58a68;
+  --hot: #ffbe55;
+  --good: #8fd07a;
+  --edge: #120b12;
+  --faint: #8a6248;
+  --cap: url('../assets/kiplings/cap.png');
+  --field: url('../assets/kiplings/field.png');
+  --fieldmore: url('../assets/kiplings/fieldmore.png');
+  --fieldlit: url('../assets/kiplings/fieldlit.png');
+  --keysteel: url('../assets/kiplings/keysteel.png');
+  --keysteelhot: url('../assets/kiplings/keysteelhot.png');
+  --keydark: url('../assets/kiplings/keydark.png');
+  --keydarkhot: url('../assets/kiplings/keydarkhot.png');
+  border-image-source: url('../assets/kiplings/sheet.png');
+}
+.kip-arcade-question.is-kiplings::before, .kip-arcade-question.is-kiplings::after {
+  background:
+    url('../assets/kiplings/ring.png') bottom / calc(13 * var(--u)) calc(9 * var(--u)) no-repeat,
+    url('../assets/kiplings/rope.png') center bottom calc(6 * var(--u)) / calc(7 * var(--u)) calc(10 * var(--u)) repeat-y;
+}
+.kip-arcade-question.is-kiplings .kip-arcade-question-plate { border-image-source: url('../assets/kiplings/plate.png'); }
+.kip-arcade-question.is-kiplings .kip-arcade-question-body::-webkit-scrollbar-thumb { background: #8a5a3e; box-shadow: inset var(--u) var(--u) 0 #c98b56; }
+.is-long.is-kiplings .kip-arcade-question-bar { border-top-color: #6b4334; }

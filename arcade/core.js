@@ -20,7 +20,7 @@
   const REVEAL_MS = 260;
   const RESULTS_AFTER_MS = 900; // the last moment of a game is seen before the results cover it
   const SOUNDS = [['all', 'Music + Effects'], ['effects', 'Effects'], ['off', 'Off']];
-  const HALL_PICTURES = ['title/hall', 'logo/arcade', 'cabinet/planets', 'cabinet/books', 'cabinet/signal', 'cabinet/lecture', 'cabinet/lofi'];
+  const HALL_PICTURES = ['title/hall', 'logo/arcade', 'cabinet/planets', 'cabinet/books', 'cabinet/signal', 'cabinet/lecture', 'cabinet/lofi', 'title/sign'];
 
   function getGameUnlockLevel(gameId) {
     return GAME_UNLOCK_LEVELS[gameId] || 1;
@@ -55,6 +55,7 @@
     loadMusic,
     onAwardXp = () => {},
     onClose = () => {},
+    onStudyGames = null, // goes over to the study games: then a board in the hall leads there
   } = {}) {
     const context = () => getCompanionContext() || {};
     const look = () => context().custom || {};
@@ -177,13 +178,14 @@
             },
           };
         }),
+        sign: onStudyGames ? { id: 'btn-arcade-study-games', label: 'Go to the study games: Kiplings and Bounce Back', at: menus.signAt(1), onHot: () => { if (hall && hall.hot !== 'sign') { hall.hot = 'sign'; audio.move(); } }, onClick: buttonSound(() => onStudyGames()) } : null,
         corner: [
           { id: 'btn-arcade-close', label: 'Close', at: (s) => ({ x: s.W - 34, y: 2, w: 30, h: 13 }), onClick: buttonSound(leave, 'back') },
           { id: 'btn-arcade-menu-fullscreen', label: fullscreenLabel(), at: (s) => ({ x: s.W - 108, y: 2, w: 70, h: 13 }), onClick: buttonSound(toggleFullscreen) },
         ],
       };
       const start = hall.games.find((x) => x.meta.id === from?.id && !x.locked) || hall.games[0];
-      screen.setButtons([...hall.games.map((x) => x.item), ...hall.corner], { focus: start.item.id });
+      screen.setButtons([...hall.games.map((x) => x.item), ...(hall.sign ? [hall.sign] : []), ...hall.corner], { focus: start.item.id });
       place(hall.games.map((x) => x.item));
       screen.announce(`Kip's Break Arcade. ${labels.header}. Pick a cabinet.`);
       playMusic();
@@ -468,7 +470,7 @@
 
     function stepHall(dt) {
       const w = hall.walker;
-      const goal = hall.games[hall.hot ?? 0].item.x + 40;
+      const goal = hall.hot === 'sign' ? hall.sign.x + 58 : hall.games[hall.hot ?? 0].item.x + 40;
       const gap = goal - w.x;
       w.moving = Math.abs(gap) > 1.5;
       if (w.moving) { w.facing = Math.sign(gap); w.x += Math.sign(gap) * Math.min(Math.abs(gap), dt * (still() ? 10 : 0.22)); }
@@ -478,10 +480,11 @@
     function drawHall(g) {
       place(hall.games.map((x) => x.item));
       place(hall.corner);
+      if (hall.sign) place([hall.sign]);
       const [ox, oy] = fx.offset();
       g.x.save();
       g.x.translate(ox, oy);
-      menus.drawHall(g, screen, { games: hall.games, corner: hall.corner, walker: hall.walker, look: look(), t: clock, header: labels.header, note: hall.line });
+      menus.drawHall(g, screen, { games: hall.games, corner: hall.corner, sign: hall.sign, walker: hall.walker, look: look(), t: clock, header: labels.header, note: hall.line });
       g.x.restore();
     }
 

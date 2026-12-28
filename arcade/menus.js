@@ -149,15 +149,40 @@
   const cabinetAt = (i) => (s) => ({ x: hallX(s) + i * STEP, y: s.H - 192, w: 80, h: 152 });
   const SCREEN_HOLE = { x: 12, y: 29, w: 56, h: 44 };
   const ART = { planet_jam: 'planets', overdue: 'books', signal_untangle: 'signal', late_lecture: 'lecture', lofi_tapper: 'lofi' };
+  let genes = null; // of the Kipling on the board to the study games
   const HALL = { text: '#d6fffa', hot: '#ffb45c', dim: '#7b58c9', edge: '#05040f', bar: '#30246a' };
 
-  /** games: [{ meta, item, locked, level, best }]; walker: { x, facing, moving } is the small Kip. */
-  function drawHall(g, screen, { games, corner, walker, look, t, header, note }) {
+  // A lit board on two chains that leads to the other hall. way: 1 to the right, -1 to the left.
+  const signAt = (way) => (s) => ({ x: Math.round(s.W / 2) + (way > 0 ? 121 : -237), y: s.H - 243, w: 116, h: 40 });
+  /** who(x, y): paints somebody who stands on it, with the feet there. */
+  function drawSign(g, screen, it, { title, about, way, t, who }) {
+    const hot = screen.hot === it.id;
+    const { x, y } = it;
+    if (hot) pool(g, x + 58, y + 20, 74, '#ff5fb0', 0.1, 4);
+    g.img(pic('title/sign'), x, y - 13);
+    const glow = hot ? '#ffc0e6' : '#ff5fb0';
+    for (const [rx, ry, rw, rh] of [[5, 5, 106, 1], [5, 34, 106, 1], [5, 5, 1, 30], [110, 5, 1, 30]]) g.rect(x + rx, y + ry, rw, rh, glow);
+    who(x + (way > 0 ? 22 : 96), y + 34);
+    const tx = x + (way > 0 ? 45 : 73);
+    const align = way > 0 ? 'l' : 'r';
+    draw(g, tx, y + 11, title, { color: hot ? '#ffffff' : HALL.text, edge: HALL.edge, align });
+    draw(g, tx, y + 23, about, { size: 's', color: HALL.hot, edge: HALL.edge, align });
+    const step = hot && !still() ? Math.round(Math.sin(t / 130)) : 0;
+    for (const i of [0, 1, 2]) if (!hot || still() || Math.floor(t / 160) % 4 !== i) g.grid(x + (way > 0 ? 90 + i * 5 + step : 22 - i * 5 - step), y + 23, way > 0 ? 'a..\n.a.\n..a\n.a.\na..' : '..a\n.a.\na..\n.a.\n..a', { a: glow });
+  }
+
+  /** games: [{ meta, item, locked, level, best }]; sign: the button of the board to the study games, if there is one; walker: { x, facing, moving } is the small Kip. */
+  function drawHall(g, screen, { games, corner, sign, walker, look, t, header, note }) {
     const { W, H } = screen;
     g.rect(0, 0, W, H, HALL.edge);
     g.img(pic('title/hall'), Math.round((W - 640) / 2), H - 360);
     const logo = pic('logo/arcade');
     if (logo) g.img(logo, (W - logo.width) / 2, H - 268);
+    if (sign) {
+      const { standing } = parts.kiplingRoomView;
+      genes ||= parts.kiplingGenes.strangers(parts.kiplingWorld.dice(20), 1)[0].genes;
+      drawSign(g, screen, sign, { title: 'STUDY', about: 'KIPLINGS!', way: 1, t, who: (x, y) => standing(g, [{ genes, x, y }], t, { glad: screen.hot === sign.id }) });
+    }
     let about = null;
     for (const { meta, item, locked, level, best } of games) {
       const hot = screen.hot === item.id;
@@ -185,6 +210,9 @@
     else if (about) {
       draw(g, W / 2, lineY, about.meta.tagline, { color: HALL.text, edge: HALL.edge, align: 'c' });
       draw(g, W / 2, lineY + 11, about.best > 0 ? `BEST ${score(about.best)}` : 'NO SCORE YET', { color: HALL.hot, edge: HALL.edge, align: 'c' });
+    } else if (sign && screen.hot === sign.id) {
+      draw(g, W / 2, lineY, 'The study games: Kiplings, Bounce Back.'.toUpperCase(), { color: HALL.text, edge: HALL.edge, align: 'c' });
+      draw(g, W / 2, lineY + 11, 'THIS WAY', { color: HALL.hot, edge: HALL.edge, align: 'c' });
     } else draw(g, W / 2, lineY, note, { color: HALL.text, edge: HALL.edge, align: 'c' });
     draw(g, 6, 6, header, { size: 's', color: HALL.hot, edge: HALL.edge });
     for (const it of corner) draw(g, it.x + it.w - 2, it.y + 4, it.label.toUpperCase(), { size: 's', color: screen.hot === it.id ? HALL.hot : HALL.text, edge: HALL.edge, align: 'r' });
@@ -199,7 +227,9 @@
     const right = pause ? pause.x - 6 : screen.W - 8;
     draw(g, right, 6, 'BEST', { size: 's', color: colors.dim, edge: colors.edge, align: 'r' });
     draw(g, right, 14, score(Math.max(best, now)), { color: now > best && best > 0 ? colors.hot : colors.text, edge: colors.edge, align: 'r' });
-    if (!pause) return;
+    if (pause) drawPauseButton(g, screen, { pause, colors, paused });
+  }
+  function drawPauseButton(g, screen, { pause, colors, paused = false }) {
     const hot = screen.hot === pause.id;
     g.rr(pause.x, pause.y, pause.w, pause.h, 3, colors.edge);
     g.rr(pause.x + 1, pause.y + 1, pause.w - 2, pause.h - 2, 2, hot ? colors.hot : colors.bar);
@@ -224,7 +254,7 @@
     for (const it of items) line(g, it, screen, CALL_COLORS, t);
   }
 
-  const api = { LINE, score, dim, blink, box, line, titleLine, drawTitle, optionRow, optionBack, optionStep, drawOptions, pauseLine, drawPause, drawCountdown, resultLine, TALLY_MS, drawResults, cabinetAt, drawHall, drawHud, pauseButton, callLine, drawCall, HALL };
+  const api = { LINE, score, dim, blink, box, line, titleLine, drawTitle, optionRow, optionBack, optionStep, drawOptions, pauseLine, drawPause, drawCountdown, resultLine, TALLY_MS, drawResults, cabinetAt, drawHall, signAt, drawSign, drawHud, drawPauseButton, pauseButton, callLine, drawCall, HALL };
   parts.menus = api;
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

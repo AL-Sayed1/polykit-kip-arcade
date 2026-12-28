@@ -3,12 +3,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { audio, bounceSound, catalog, songs, lofiTapper } = require('./load.js')();
+const { audio, bounceSound, catalog, kiplingRoomSound, songs, lofiTapper } = require('./load.js')();
 
 const ROOT = path.join(__dirname, '..');
 const TUNES = ['hall', ...catalog.GAMES.map((g) => g.id).filter((id) => id !== 'lofi_tapper')];
 const LAYERS = Object.keys(songs.LOFI_SONGS).flatMap((id) => ['base', 'lead', 'top'].map((p) => `${id}_${p}`));
 const BAND = bounceSound.LAYERS; // Bounce Back's three layers, played together
+const ROOM = kiplingRoomSound.LAYERS; // the Kiplings' home, the band on its radio, and a player for each other room
+const AWAY = ['kiplings_drill', 'kiplings_olympics']; // where they go from there
 
 function readPng(rel) {
   const buf = fs.readFileSync(path.join(ROOT, rel));
@@ -38,8 +40,9 @@ test('every picture is under 256 KB and carries no metadata', () => {
 });
 
 test('every tune is here, and nothing else; the layers of a song are as long as its bars', () => {
-  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'music')).sort(), [...TUNES, ...LAYERS, ...BAND].map((n) => `${n}.ogg`).sort());
-  for (const name of [...TUNES, ...LAYERS, ...BAND]) assert.ok(readOgg(`music/${name}.ogg`).size < 1.5 * 1024 * 1024, `${name} is too large`);
+  const all = [...TUNES, ...LAYERS, ...BAND, ...ROOM, ...AWAY];
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'music')).sort(), all.map((n) => `${n}.ogg`).sort());
+  for (const name of all) assert.ok(readOgg(`music/${name}.ogg`).size < 1.5 * 1024 * 1024, `${name} is too large`);
   for (const [id, song] of Object.entries(songs.LOFI_SONGS)) {
     for (const p of ['base', 'lead', 'top']) {
       const { rate, samples } = readOgg(`music/${id}_${p}.ogg`);
@@ -48,6 +51,9 @@ test('every tune is here, and nothing else; the layers of a song are as long as 
   }
   const [base, ...rest] = BAND.map((name) => readOgg(`music/${name}.ogg`));
   for (const layer of rest) assert.deepEqual([layer.rate, layer.samples], [base.rate, base.samples], 'the layers of Bounce Back are the same length');
+  const [home, ...players] = ROOM.map((name) => readOgg(`music/${name}.ogg`));
+  for (const layer of players) assert.deepEqual([layer.rate, layer.samples], [home.rate, home.samples], 'the layers of the rooms are the same length');
+  assert.equal((home.samples / home.rate) % (240 / kiplingRoomSound.BPM), 0, 'whole bars at the tempo the Kiplings dance to');
 });
 
 test('the main process hands over recordings by name, and nothing outside music/', async () => {
@@ -98,6 +104,35 @@ test('one tune at a time loops, changes with the screen and stops when music is 
     await later();
     assert.deepEqual(playing(), ['hall']);
     assert.deepEqual(asked, ['hall', 'overdue'], 'each recording is fetched once');
+    sound.close();
+  } finally {
+    delete globalThis.AudioContext;
+  }
+});
+
+test('a drill or a contest is never heard over the room: its layers leave when another tune starts, and come back after it', async () => {
+  const { Ctx, playing } = fakeAudio();
+  globalThis.AudioContext = class extends Ctx { createBiquadFilter() { return { type: '', Q: { value: 0 }, frequency: { value: 0, setTargetAtTime(v) { this.value = v; } }, connect() {} }; } };
+  try {
+    const sound = audio.createArcadeAudio({ load: async (name) => Buffer.from(name).toString('base64') });
+    const room = sound.layers(['kiplings_home', 'kiplings_radio']);
+    room.start();
+    await later();
+    assert.deepEqual(playing(), ['kiplings_home', 'kiplings_radio']);
+    sound.music('kiplings_drill', 0.7);
+    await later();
+    assert.deepEqual(playing(), ['kiplings_drill']);
+    sound.setSound('off'); sound.setSound('all');
+    sound.music('kiplings_drill', 0.7);
+    await later();
+    assert.deepEqual(playing(), ['kiplings_drill'], 'nor after the sound was off and on');
+    sound.music(null);
+    room.start();
+    await later();
+    assert.deepEqual(playing(), ['kiplings_home', 'kiplings_radio']);
+    room.stop(); room.start(); sound.music('kiplings_olympics');
+    await later();
+    assert.deepEqual(playing(), ['kiplings_olympics'], 'also when the layers were still on their way');
     sound.close();
   } finally {
     delete globalThis.AudioContext;

@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { openWindow, decks, DIR } = require('./night.js');
+const { openWindow, decks, shelfDecks, DIR } = require('./night.js');
 
 const RUN = 'bounceRun';
 const rated = (w) => w.h.app.questions.filter((q) => q.rating !== null).map((q) => [q.cardId, q.rating]);
@@ -263,6 +263,76 @@ night('putting steps in order: pressing the last one, which went to its place by
   assert.equal(w.$('.kip-arcade-question-answer').dataset.verdict, 'right');
 });
 
+const FIND = '#kip-arcade-find-deck';
+/** Types into the search field, letter by letter, as keys do it. */
+async function type(w, text) {
+  const field = w.$(FIND);
+  field.focus();
+  for (const ch of text) {
+    const e = Object.assign(new w.win.Event('keydown', { bubbles: true, cancelable: true }), { code: `Key${ch.toUpperCase()}`, key: ch });
+    field.dispatchEvent(e);
+    assert.equal(e.defaultPrevented, false, `${ch} is a letter here, not a key of the game`);
+    field.value += ch;
+    field.dispatchEvent(new w.win.Event('input', { bubbles: true }));
+    assert.equal(w.$(FIND), field, 'the field stays the same one');
+    assert.equal(w.doc.activeElement, field, 'and keeps the focus');
+  }
+  await w.pass(200);
+}
+const pressIn = (w, code) => w.$(FIND).dispatchEvent(Object.assign(new w.win.Event('keydown', { bubbles: true, cancelable: true }), { code, key: code }));
+const titles = (w) => w.h.plain(w.inside().board.rows.map((r) => r.title));
+
+night('a deck can be looked for on the board, by its name or its course', { decks: [...decks(), ...shelfDecks()] }, async (w) => {
+  await w.open('Capital Cities');
+  await w.board();
+  await type(w, 'was p');
+  assert.deepEqual(titles(w), [], 'w, a, s and p are letters');
+  await w.pass(500);
+  assert.equal(w.$('#btn-arcade-deck-0'), null);
+  pressIn(w, 'Escape');
+  await w.pass(200);
+  assert.equal(w.state().scene, 'decks', 'Escape empties the field first');
+  assert.equal(w.$(FIND).value, '');
+  assert.equal(w.inside().board.rows[0].title, 'All Decks');
+  await type(w, 'cafe');
+  assert.deepEqual(titles(w), ['Café French'], 'accents and capitals do not matter');
+  w.click('btn-arcade-decks-clear');
+  await w.pass(200);
+  await type(w, 'bio');
+  assert.deepEqual(titles(w), ['All 2 Found', 'Cell Biology', 'Human Anatomy'], 'BIO220 is found by its course');
+  pressIn(w, 'Enter');
+  assert.equal(w.doc.activeElement.id, 'btn-arcade-deck-0', 'Enter goes to what was found');
+  w.click('btn-arcade-deck-2');
+  await w.pass(300);
+  w.click('btn-arcade-decks-clear');
+  await w.pass(300);
+  assert.equal(w.inside().board.rows[0].on, false);
+  for (const [name, on] of [['anatomy', true], ['capital', true], ['cell', false]]) {
+    await type(w, name);
+    assert.equal(w.inside().board.rows[0].on, on, `${name}: what was ticked before stays ticked, and nothing else is`);
+    w.click('btn-arcade-decks-clear');
+    await w.pass(200);
+  }
+  w.$(FIND).focus();
+  pressIn(w, 'Escape');
+  await w.pass(200);
+  assert.equal(w.state().scene, 'title', 'an empty field lets Escape go back');
+});
+
+night('with every deck ticked, picking one that was found plays that one alone', { decks: [...decks(), ...shelfDecks()] }, async (w) => {
+  await w.open();
+  w.click('btn-arcade-cabinet-bounce_back');
+  await w.pass(400);
+  await w.board({ cards: 'deck', length: 'full' });
+  assert.equal(w.inside().board.rows[0].on, true, 'everything is ticked to begin with');
+  await type(w, 'verbs');
+  w.click('btn-arcade-deck-0');
+  await w.pass(300);
+  assert.equal(await w.board(), '8 cards tonight: 8 new');
+  w.click('btn-arcade-decks-start');
+  await w.until(() => w.state().scene === 'play' || w.state().panel, 'the night');
+});
+
 night('breaks never bring a study game, and a break that ends leaves one alone', { decks: decks(['Capital Cities']), kipLevel: 20 }, async (w) => {
   const { KipArcade } = w.win;
   const drawn = new Set(Array.from({ length: 400 }, (_, i) => KipArcade.pickRandomGameId(() => i / 400, 20)));
@@ -284,9 +354,11 @@ night('breaks never bring a study game, and a break that ends leaves one alone',
   assert.ok(w.stored(RUN), 'the open night is kept');
 });
 
-test('the ribbon of the Study Hub and a deck\'s menu are the only ways to the study games', () => {
+test('the ribbon of the Study Hub, a deck\'s menu and the board in the free-play hall are the only ways to the study games', () => {
   const app = fs.readFileSync(path.join(DIR, 'app', 'app.js'), 'utf8');
-  assert.equal(app.match(/openStudy\(/g).length, 2);
+  assert.equal(app.match(/openStudy\(/g).length, 3);
   assert.match(app, /surface: 'study\.ribbon\.study'[^\n]*run: \(\) => openStudy\(\)/);
   assert.match(app, /on: \['deck'\], run: \(\{ ids \}\) => openStudy\(\{ deckIds: ids \}\)/);
+  assert.match(app, /onStudyGames: \(\) => openStudy\(\{ onBreakGames: \(\) => openMenu\(menuLabels\) \}\)/);
+  assert.deepEqual(app.match(/=> openMenu\(\S*/g), ['=> openMenu(menuLabels)', '=> openMenu({'], 'the hall itself opens from the cheat code, and on the way back');
 });

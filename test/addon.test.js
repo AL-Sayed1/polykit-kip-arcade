@@ -150,7 +150,8 @@ test('Help gets the arcade page, its demo and a section on the Pomodoro page, an
   const h = await loadAddon(DIR, { quiet: true });
   try {
     const ids = h.app.helpPages.map((p) => p.id);
-    assert.ok(ids.includes('kip-arcade'));
+    assert.ok(ids.includes('kip-arcade') && ids.includes('kip-arcade-kiplings'));
+    assert.ok(h.app.helpPages.every((p) => p.group === 'addons' && (!p.after || ids.includes(p.after))), 'apart from the pages of PolyKit');
     const res = await h.smoke();
     assert.ok(res.ok, JSON.stringify(res.steps.filter((s) => !s.ok)));
     assert.deepEqual(errors(h), []);

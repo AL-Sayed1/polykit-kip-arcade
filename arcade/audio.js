@@ -89,6 +89,7 @@
     // ---------------------------------------------------------------- the tunes
     /** Starts a tune (a screen's or a game's id), or fades the one that is on when id is null. vol: less under a game. */
     function music(id, vol = 1) {
+      if (id) for (const band of bands) band.stop(0.2); // one piece of music at a time: the layers of a room leave for a tune
       const want = sound === 'all' ? id : null;
       if (tune?.id === want) {
         tune.vol = vol;

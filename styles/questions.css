@@ -68,6 +68,24 @@
   -webkit-font-smoothing: auto;
 }
 
+/* The same in a drill of the Kiplings, whose sheet is wood and slate. What is right, wrong or code keeps its colours. */
+.kip-arcade-question.is-kiplings .kip-arcade-question-host {
+  --text-primary: #fff3da;
+  --text-secondary: #d9c39c;
+  --text-tertiary: #a58a68;
+  --bg-app: #241a22;
+  --bg-card: #241a22;
+  --bg-card-subtle: #1c131a;
+  --bg-elevated: #4a2c26;
+  --bg-hover: #5e3a2e;
+  --bg-input: #160d14;
+  --bg-segment: #160d14;
+  --bg-segment-active: #5e3a2e;
+  --border-hairline: #5e3a2e;
+  --border-strong: #8f5a3c;
+  --code-bg: #160d14;
+}
+
 /* ---------------------------------------------------------------- plain things, whoever drew them */
 .kip-arcade-question-host *:not(svg *, pre, pre *, code, code *, kbd, samp, .mono, [class*="code"], [class*="code"] *) { font-family: var(--font-sans) !important; }
 .kip-arcade-question-host *:not(svg *) {
@@ -89,7 +107,7 @@
 .kip-arcade-question-host *::-webkit-scrollbar-corner { background: #040811; }
 
 .kip-arcade-question-host button {
-  --key: url('../assets/bounce/keydark.png');
+  --key: var(--keydark);
   flex: 0 1 auto;
   width: auto;
   height: auto;
@@ -107,7 +125,7 @@
   white-space: normal;
   opacity: 1;
 }
-.kip-arcade-question-host button:is(:hover, :focus-visible):not(:disabled) { --key: url('../assets/bounce/keydarkhot.png'); color: #fff3c4 !important; }
+.kip-arcade-question-host button:is(:hover, :focus-visible):not(:disabled) { --key: var(--keydarkhot); color: #fff3c4 !important; }
 .kip-arcade-question-host button:active:not(:disabled) { transform: translateY(1.5px); }
 .kip-arcade-question-host button:disabled { opacity: 0.4; cursor: default; }
 .kip-arcade-question-host button[class*="primary"] { --key: url('../assets/bounce/keygold.png'); color: #2f1c22 !important; }
@@ -123,7 +141,7 @@
   min-height: 33px;
   padding: 0 6px;
   border: 6px solid transparent !important;
-  border-image: url('../assets/bounce/field.png') 4 fill / 6px stretch !important;
+  border-image: var(--field) 4 fill / 6px stretch !important;
   background: none !important;
   outline: none !important;
   color: #ffffff;
@@ -137,7 +155,7 @@
 .kip-arcade-question-host input[type="number"] { appearance: textfield; }
 .kip-arcade-question-host input::-webkit-inner-spin-button { display: none; }
 .kip-arcade-question .kip-arcade-question-host select:not([class*="code"]) { appearance: none; padding-right: 21px; cursor: pointer; }
-.kip-arcade-question .kip-arcade-question-host select:not([class*="code"]):not(:disabled) { border-image-source: url('../assets/bounce/fieldmore.png') !important; border-image-slice: 4 13 4 4 fill !important; border-image-width: 6px 19.5px 6px 6px !important; }
+.kip-arcade-question .kip-arcade-question-host select:not([class*="code"]):not(:disabled) { border-image-source: var(--fieldmore) !important; border-image-slice: 4 13 4 4 fill !important; border-image-width: 6px 19.5px 6px 6px !important; }
 .kip-arcade-question-host option { background: #0b1a30; color: #fff3c4; }
 /* Its list too, where the browser lets a page draw it. */
 @supports (appearance: base-select) {
@@ -198,8 +216,8 @@
 /* One of several */
 .kip-arcade-question-host #study-mcq-list { display: grid !important; grid-template-columns: 1fr 1fr; gap: 4.5px 6px !important; }
 .is-wide .kip-arcade-question-host #study-mcq-list { grid-template-columns: 1fr; }
-.kip-arcade-question-host .study-mcq-opt { --key: url('../assets/bounce/keysteel.png'); gap: 3px !important; align-items: center; min-height: 34.5px; padding: 0 3px !important; color: #fff3c4 !important; text-align: start; }
-.kip-arcade-question-host .study-mcq-opt:is(:hover, :focus-visible):not(:disabled) { --key: url('../assets/bounce/keysteelhot.png'); }
+.kip-arcade-question-host .study-mcq-opt { --key: var(--keysteel); gap: 3px !important; align-items: center; min-height: 34.5px; padding: 0 3px !important; color: #fff3c4 !important; text-align: start; }
+.kip-arcade-question-host .study-mcq-opt:is(:hover, :focus-visible):not(:disabled) { --key: var(--keysteelhot); }
 .kip-arcade-question-host .study-mcq-opt > .mono { min-width: 16px !important; color: #ffb340; font-family: var(--font-sans); }
 .kip-arcade-question-host .study-mcq-opt.is-selected { --key: url('../assets/bounce/keyamber.png'); }
 [data-verdict] .kip-arcade-question-host .study-mcq-opt { pointer-events: none; }

@@ -20,12 +20,16 @@
   const FONT = {};
   for (const [ch, r] of Object.entries(ROWS)) FONT[ch] = { w: 5, r: [...r.replace(/ /g, '')].map((d) => parseInt(d, 32)) };
   for (const [ch, [w, r]] of Object.entries(NARROW)) FONT[ch] = { w, r: [...r].map((d) => parseInt(d, 32)) };
+  // Letters the font does not have are written with the nearest one it has.
+  const NEAREST = { '\u2019': "'", '\u2018': "'", '\u201c': "'", '\u201d': "'", '"': "'", '\u2013': '-', '\u2014': '-', '\u00df': 'ss', '\u00e6': 'ae', '\u00c6': 'AE', '\u0153': 'oe', '\u0152': 'OE', '\u00f8': 'o', '\u00d8': 'O', '\u0142': 'l', '\u0141': 'L', '\u0131': 'i' };
+  const plain = (text) => { const s = String(text); return /^[\x20-\x7e]*$/.test(s) && !s.includes('"') ? s : s.normalize('NFKD').replace(/\p{M}/gu, '').replace(/["\u0080-\uffff]/g, (ch) => NEAREST[ch] || ch); };
   const glyph = (ch) => FONT[ch] || FONT[ch.toUpperCase()] || FONT['?'];
 
   function width(text, size = 'm', gap = 1) {
-    if (size === 's') return smallWidth(text);
+    const s = plain(text);
+    if (size === 's') return smallWidth(s);
     let w = -gap;
-    for (const ch of String(text)) w += glyph(ch).w + gap;
+    for (const ch of s) w += glyph(ch).w + gap;
     return Math.max(0, w);
   }
 
@@ -64,7 +68,7 @@
    */
   function draw(g, x, y, text, { size = 'm', color = '#fff6e0', edge = null, align = 'l', gap = 1, scale = 1 } = {}) {
     // The small x is a times sign (x3); between letters it is an X like any other.
-    const s = size === 's' ? String(text).toUpperCase() : String(text).replace(/(?<=[a-z])x|x(?=[a-z])/gi, 'X');
+    const s = size === 's' ? plain(text).toUpperCase() : plain(text).replace(/(?<=[a-z])x|x(?=[a-z])/gi, 'X');
     const w = width(s, size, gap) * scale;
     const at = align === 'c' ? x - Math.round(w / 2) : align === 'r' ? x - w : x;
     const pic = strip(s, { size, color, edge, gap });

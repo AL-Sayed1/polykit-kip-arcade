@@ -35,15 +35,26 @@
   const TIPS_KEY = 'bounceTips';
   const ASKED_KEY = 'bounceAsked'; // when each card was last asked here
   const RUN_V = 1;
+  const FIND = 'kip-arcade-find-deck';
   const SOUNDS = [['all', 'Music + Effects'], ['effects', 'Effects'], ['off', 'Off']];
   const ENOUGH = 15; // with this many cards due, only those are asked unless the player says otherwise
   const CARDS = { due: 'Only What Is Due', all: 'Due, Then Others', deck: 'The Whole Deck' };
   const NOTHING_DUE = 'Nothing is due here. Try: The Whole Deck';
+  // The drill of the Kiplings: the same board, with its own choices.
+  const PETS_KEY = 'kiplingsPrefs';
+  const DRILL = { cards: { due: 'Due Only', all: 'Include Not Due' }, many: { 10: '10 Cards', 20: '20 Cards', all: 'All of Them' }, reviews: { off: 'Off', on: 'On' } };
+  const DRILL_HELP = {
+    cards: { due: 'Only cards PolyKit wants to ask today.', all: 'What is due comes first, then others.', early: 'Careful: answering early changes when these cards come back.' },
+    many: { 10: 'Ten cards are a whole day for the Kiplings.', 20: 'Twenty cards: about two eggs.', all: 'Every card there is. Leave whenever you like.' },
+    reviews: { off: 'Your PolyKit schedule stays as it is.', on: 'Every answer is saved in PolyKit as a review.' },
+    start: 'They are all ears. Those who have some.',
+  };
   const HELP = {
     cards: { due: 'Only cards PolyKit wants to ask today.', all: 'What is due comes first. Then others from the same decks.', deck: 'Every card, due or not. The ones you had longest ago come first.' },
     length: { full: 'Five blocks, 25 cards, two bosses.', short: 'Three blocks, 15 cards, one boss.' },
     strength: { calm: 'Blocks need less power. For tired evenings.', stormy: 'The night as it is meant.', wild: 'Blocks need a third more power.' },
     deck: 'Tick the decks you want. They are mixed together.',
+    found: 'Pick one to play only that deck. Then add more, if you like.',
     start: 'Ready when you are!',
   };
   const ABOUT = {
@@ -58,24 +69,30 @@
   function createStudyController({ hostEl, study, getFullscreen = () => false, onToggleFullscreen = () => {}, getCompanionContext = () => ({}), loadMusic = async () => null, onClose = () => {} }) {
     const context = () => getCompanionContext() || {};
     const look = () => context().custom || {};
-    const [meta] = STUDY_GAMES;
+    const meta = STUDY_GAMES.find((m) => m.id === 'bounce_back');
     const module = getGameModule(meta.id);
+    const pets = STUDY_GAMES.find((m) => m.id === 'kiplings');
+    const petModule = getGameModule(pets.id);
 
     const arcade = createArcadeAudio({ load: loadMusic });
     arcade.setSound(loadSetting('sound', 'all'));
     const audio = createBounceSound(arcade);
 
-    let scene = null; // hall, title, decks or play
+    let scene = null; // hall, title, decks, play or room
     let panel = null; // over the scene: options, how, ask, warn, pause, board or results
     let title = null;
     let game = null;
     let run = null; // the night being played: { score, best, paused, over, ids, prefs, rows }
     let results = null;
     let hall = null;
+    let room = null; // the Kiplings, while they are played with
+    let own = []; // what the Kiplings themselves have put on the screen
+    let drillPrefs = null;
     let board = null; // the blackboard: { decks, top, summary, rows, turn }
     let decks = []; // what PolyKit has, as study.decks() gives it
     let ticked = new Set();
     let fromHall = false; // whether there is a hall to go back to
+    let onBreakGames = null; // goes back to the break games, for whoever came from there
     let items = []; // the buttons of the menu that is open
     let gameItems = []; // what the game itself put on the screen
     let how = null; // { page, age, back }
@@ -89,6 +106,8 @@
 
     const fx = createFx();
     const screen = createScreen({ host: hostEl, className: `is-flair-${look().arcadeFlair || 'classic'}`, onFrame: frame, onKey, onPointer });
+    const mouse = parts.kiplingMouse.createMouse(screen);
+    let pointed = false; // a room says that a click does something where the mouse is
     const actor = new Actor({ look: look(), canDraw: screen.canDraw });
     const text = createCardText({ read: study.picture });
     const sheet = createSheet({ screen, audio, text, ask: study.ask, save: saveReview, saves: () => prefs.reviews, onDone: (card) => saveSetting(ASKED_KEY, withAsked(asked(), card)), onOpen: (row) => { leave(); study.open(row.deckId, row.cardId); } });
@@ -139,7 +158,8 @@
       const { cards } = await study.queue({ deckIds, limit: 500, ...(choice === 'due' ? {} : { due: false }) });
       return inOrder(cards, choice, asked());
     }
-    const needed = (p = prefs) => LENGTHS[p.length].blocks * PER_BLOCK;
+    const needed = (p = prefs) => (board?.pets ? (drillPrefs.many === 'all' ? 500 : Number(drillPrefs.many)) : LENGTHS[p.length].blocks * PER_BLOCK);
+    const wanted = () => (board?.pets ? drillPrefs.cards : prefs.cards);
 
     // ---------------------------------------------------------------- buttons
     const place = (list) => { for (const it of list) Object.assign(it, screen.button(it.id)); };
@@ -148,10 +168,13 @@
     let lastHot = null;
     function hotSound() { if (lastHot !== screen.hot) { lastHot = screen.hot; if (since > 200) audio.move(); } }
 
-    function clearScene() {
+    /** keepRoom: the Kiplings only wait, for the board with the decks. */
+    function clearScene({ keepRoom = false } = {}) {
       game?.destroy();
       sheet.close();
       title?.leave();
+      if (keepRoom) room?.suspend(); else { room?.destroy(); room = null; sheet.hang(); }
+      screen.view.classList.remove('kip-arcade-has-hand');
       game = null; title = null; run = null; results = null; panel = null; hall = null; board = null; how = null; question = null; warned = null; waiting = null;
       fx.clear();
       actor.hush();
@@ -179,23 +202,138 @@
     }
 
     // ---------------------------------------------------------------- the study hall
-    function openHall() {
+    /** back: the game that was left, which the hall then starts on. */
+    function openHall({ back = pets.id } = {}) {
       clearScene();
       scene = 'hall';
       fromHall = true;
-      want(['title/study', 'title/forfun', 'cabinet/bounce', ...titlePictures(meta.id)]);
+      want(['title/study', 'title/forfun', 'title/sign', 'title/beacon', 'cabinet/bounce', 'bounce/sky', 'bounce/city', 'bounce/citylit', 'bounce/pegs', 'bounce/spark', ...titlePictures(meta.id), ...titlePictures(pets.id)]);
       audio.silence();
       arcade.music('hall', 0.8);
-      const at = screen.W / 2 - 70;
-      hall = { walker: { x: at, to: null, facing: 1, moving: false } };
-      const cabinet = { id: `btn-arcade-cabinet-${meta.id}`, label: `Play ${meta.title}`, at: desk.cabinetAt, data: { arcadePick: meta.id }, onHot: hotSound, onClick: buttonSound(() => openTitle()) };
+      hall = { walker: { x: desk.standAt(back)(screen), facing: 1, moving: false }, crowd: parts.kiplingsGame.faces(3), shown: `btn-arcade-cabinet-${back}` };
+      const most = Math.max(...Object.keys(STRENGTHS).flatMap((strength) => Object.keys(LENGTHS).map((length) => best({ strength, length }))));
+      const cabinets = [[pets, 'EVERY CARD YOU WIN WARMS AN EGG.', openRoom], [meta, most > 0 ? `BEST ${menus.score(most)}` : 'NO SCORE YET', openTitle]].map(([it, note, go]) => ({ id: `btn-arcade-cabinet-${it.id}`, label: `Play ${it.title}`, game: it, note, at: desk.cabinetAt(it.id), data: { arcadePick: it.id }, onHot: () => { hall.shown = `btn-arcade-cabinet-${it.id}`; hotSound(); }, onClick: buttonSound(() => go()) }));
       setItems([
-        cabinet,
+        ...cabinets,
+        ...(onBreakGames ? [{ id: 'btn-arcade-break-games', label: 'Go to the break games', sign: true, at: menus.signAt(-1), onHot: hotSound, onClick: buttonSound(() => onBreakGames(), 'back') }] : []),
         { id: 'btn-arcade-close', label: 'Close', at: (s) => ({ x: s.W - 34, y: 2, w: 30, h: 13 }), onHot: hotSound, onClick: buttonSound(leave, 'back') },
         { id: 'btn-arcade-menu-fullscreen', label: fullLabel(), at: (s) => ({ x: s.W - 108, y: 2, w: 70, h: 13 }), onHot: hotSound, onClick: buttonSound(toggleFull) },
-      ], cabinet.id);
-      screen.announce(`Study games. ${desk.FOR_FUN} ${meta.title}. ${meta.tagline}`);
+      ], hall.shown);
+      screen.announce(`Study games. ${desk.FOR_FUN} ${cabinets.map((it) => `${it.game.title}. ${it.game.tagline}`).join(' ')}`);
     }
+
+    // ---------------------------------------------------------------- the Kiplings' burrow
+    /** decks: they are ticked, and the board opens at once (from a deck's own menu). */
+    function openRoom({ drill = false } = {}) {
+      clearScene();
+      scene = 'room';
+      want(petModule.pictures);
+      arcade.music(null);
+      run = { paused: false, over: false };
+      own = [];
+      room = petModule.create({
+        screen, arcade,
+        host: {
+          store: study.kiplings,
+          setItems(list, focus) { own = list; if (scene === 'room' && !run.paused) roomButtons(focus); },
+          items: () => own,
+          hover: hotSound,
+          point: (on) => { pointed = on; },
+          busy: () => mouse.busy,
+          hand: (on) => { screen.view.classList.toggle('kip-arcade-has-hand', Boolean(on)); },
+          drill: () => openDecks({ forPets: true }),
+          openCard: readPage,
+          kip: study.kip,
+        },
+      });
+      if (drill) openDecks({ forPets: true });
+      else screen.announce(`${pets.title}. ${pets.tagline} ${pets.controls} Esc pauses.`);
+    }
+    /** The whole card of a page, read here: the game stays open behind it. */
+    async function readPage(page) {
+      const card = await Promise.resolve(study.card(page.deckId, page.cardId)).catch(() => null);
+      if (scene !== 'room' || room?.mode !== 'base' || run.paused || sheet.open) return;
+      const { front, back } = card ? parts.studyFeed.facts(page, card) : page;
+      sheet.hang({ skin: 'is-kiplings', across: 240 });
+      const before = own;
+      setItems([], null);
+      await sheet.list([{ front: front || page.front, back: back || page.back, name: '', tag: '' }], { title: 'A Page', note: '' });
+      sheet.hang();
+      if (scene === 'room' && room?.mode === 'base' && !run.paused) { own = before; roomButtons('btn-arcade-page-open'); }
+    }
+    function roomButtons(focus = null) {
+      setItems([pauseItem(), ...own], focus);
+      if (!focus) root.document.activeElement?.blur?.();
+    }
+    /** From the board back to them, with nothing changed. */
+    function backToRoom() {
+      clearScene({ keepRoom: true });
+      scene = 'room';
+      run = { paused: false, over: false };
+      room.resume();
+    }
+    function startDrill(cards) {
+      clearScene({ keepRoom: true });
+      scene = 'room';
+      run = { paused: false, over: false };
+      sheet.hang(parts.kiplingDrill.SHEET);
+      room.startDrill({ cards, sheet, onEnd: () => sheet.hang() });
+    }
+    function pauseRoom(on) {
+      if (run.paused === on) return;
+      if (!room.ready) return;
+      run.paused = on;
+      room.pause(on);
+      const drilling = room.mode === 'drill';
+      if (!on) { panel = null; question = null; roomButtons(room.mode === 'contest' ? null : undefined); if (drilling) sheet.show(); return; }
+      if (drilling) sheet.hide();
+      pauseRoomItems();
+    }
+    function pauseRoomItems(focus = 'btn-arcade-resume') {
+      panel = 'pause';
+      question = null;
+      const { mode } = room;
+      screen.view.classList.remove('kip-arcade-has-hand');
+      const list = [
+        { id: 'btn-arcade-resume', label: 'Resume', onClick: buttonSound(() => setPaused(false)) },
+        ...(mode === 'drill' && sheet.card && !sheet.answered ? [{ id: 'btn-arcade-pause-skip', label: 'Skip This Card', onClick: buttonSound(() => { setPaused(false); sheet.skip(); }) }] : []),
+        ...(mode === 'drill' ? [{ id: 'btn-arcade-drill-home', label: 'Back Home', onClick: buttonSound(() => { panel = null; run.paused = false; room.pause(false); room.drill.leave(); }) }] : []),
+        soundItem(),
+        ...(mode === 'base' ? [{ id: 'btn-arcade-kiplings-save', label: 'Save My Kiplings', onClick: buttonSound(saveKiplings) }, { id: 'btn-arcade-kiplings-load', label: 'Load Kiplings', onClick: buttonSound(loadKiplings) }] : []),
+        { id: 'btn-arcade-pause-fullscreen', label: fullLabel(), onClick: buttonSound(toggleFull) },
+        ...(mode === 'drill' ? [] : [{ id: 'btn-arcade-all-games', label: 'Study Games', onClick: buttonSound(() => openHall({ back: pets.id }), 'back') }]),
+        { id: 'btn-arcade-pause-dashboard', label: 'Back to PolyKit', onClick: buttonSound(leave, 'back') },
+      ];
+      list.forEach((it, i) => { it.at = menus.pauseLine(i, list.length); it.onHot = hotSound; });
+      setItems([pauseItem(), ...list], focus);
+    }
+    /** All of them in one file, wherever the player wants it; and back again. */
+    async function saveKiplings() {
+      const got = await study.kiplings.export(room.save()).catch(() => null);
+      if (!room || got?.canceled) return;
+      setPaused(false);
+      room.base.note(got?.success ? 'Saved. Keep the file somewhere safe.' : 'The file could not be written.', 'heart');
+    }
+    async function loadKiplings() {
+      const got = await study.kiplings.import().catch(() => null);
+      if (!room || got?.canceled) return;
+      if (!got?.success) { setPaused(false); room.base.note(got?.message || 'That is not a file with Kiplings.', 'lock'); return; }
+      const go = async () => { panel = null; run.paused = false; question = null; room.pause(false); await room.load(got.save); room.base.note('Welcome back, everybody!', 'heart'); };
+      ask('Bring these Kiplings in?', 'They take the place of those who live here now. Save those first if you want to keep them.', [['btn-arcade-ask-yes', 'Bring Them In', go], ['btn-arcade-ask-no', 'Leave It', () => pauseRoomItems('btn-arcade-kiplings-load'), 'back']]);
+    }
+    function stepRoom(g, dt) {
+      room.update(dt);
+      if (!room || scene !== 'room') return;
+      place(items);
+      room.draw(g, dt);
+      const pause = items.find((it) => it.id === 'btn-arcade-pause');
+      if (pause && room.ready) menus.drawPauseButton(g, screen, { pause, colors: room.colors, paused: run.paused });
+      if (panel === 'pause') menus.drawPause(g, screen, { items: items.filter((it) => it !== pause), colors: room.colors, t: clock, hint: room.hint });
+      else if (panel === 'ask') overlay(g, room.colors, dt);
+      else if (sheet.open && room.mode === 'base') tint(g, 0, 0, screen.W, screen.H, room.colors.edge, 0.55);
+      else room.drawHand(g);
+    }
+
     async function loadDecks() { decks = await study.decks(); return decks; }
 
     // ---------------------------------------------------------------- the title
@@ -219,7 +357,7 @@
         { id: 'btn-arcade-start-game', label: kept ? 'New Night' : 'Play', onClick: buttonSound(() => openDecks()) },
         { id: 'btn-arcade-how', label: 'How to Play', onClick: buttonSound(() => openHow()) },
         { id: 'btn-arcade-options', label: 'Options', onClick: buttonSound(() => openOptions()) },
-        ...(fromHall ? [{ id: 'btn-arcade-all-games', label: 'Study Games', onClick: buttonSound(openHall, 'back') }] : []),
+        ...(fromHall ? [{ id: 'btn-arcade-all-games', label: 'Study Games', onClick: buttonSound(() => openHall({ back: meta.id }), 'back') }] : []),
         { id: 'btn-arcade-menu-back', label: 'Back to PolyKit', onClick: buttonSound(leave, 'back') },
       ];
       list.forEach((it, i) => { it.at = menus.titleLine(i, list.length); it.onHot = hotSound; });
@@ -263,7 +401,8 @@
       question = null;
       warned = null;
       if (scene === 'title') { titleButtons({ options: 'btn-arcade-options', how: 'btn-arcade-how' }[was]); audio.mix('title'); }
-      if (scene === 'decks') { boardButtons('btn-arcade-decks-start'); audio.mix('title'); }
+      if (scene === 'decks') { boardButtons('btn-arcade-decks-start'); if (!board.pets) audio.mix('title'); }
+      if (scene === 'room') pauseRoomItems();
     }
 
     // ---------------------------------------------------------------- how to play
@@ -292,23 +431,24 @@
 
     // ---------------------------------------------------------------- the blackboard: which cards tonight
     /** message: why the last try brought no cards. */
-    async function openDecks({ message = '' } = {}) {
-      clearScene();
+    async function openDecks({ message = '', forPets = Boolean(board?.pets) } = {}) {
+      clearScene({ keepRoom: forPets });
       scene = 'decks';
       want(['title/decks']);
-      board = { top: 0, summary: { text: 'Counting the cards...', count: 0 }, rows: [], turn: 0, message, ready: false };
+      board = { top: 0, query: '', summary: { text: 'Counting the cards...', count: 0 }, rows: [], turn: 0, message, ready: false, pets: forPets };
+      if (forPets) { const p = loadSetting(PETS_KEY, null) || {}; drillPrefs = { cards: Object.hasOwn(DRILL.cards, p.cards) ? p.cards : null, many: Object.hasOwn(DRILL.many, p.many) ? String(p.many) : '10' }; }
       const mine = board;
       actor.dress(look());
       actor.mood('smile');
-      arcade.music(null);
-      audio.music('title', 0.5);
-      say(pickOne(LINES.board));
+      if (!forPets) { arcade.music(null); audio.music('title', 0.5); }
+      say(pickOne(forPets ? parts.kiplingDrill.LINES : LINES.board));
       boardButtons();
       try { await loadDecks(); } catch (err) { console.error('[kip arcade] the decks could not be read', err); mine.failed = true; }
       if (board !== mine) return;
       const known = new Set(playable().map((d) => d.id));
       ticked = new Set([...ticked].filter((id) => known.has(id)));
       if (!ticked.size) ticked = new Set(playable().filter((d) => d.priority !== 'paused').map((d) => d.id));
+      if (forPets && !drillPrefs.cards) drillPrefs.cards = playable().some((d) => ticked.has(d.id) && d.dueCount + d.newCount > 0) ? 'due' : 'all';
       if (!prefs.cards) { const due = playable().filter((d) => ticked.has(d.id)).reduce((n, d) => n + d.dueCount + d.newCount, 0); prefs = { ...prefs, cards: due >= ENOUGH ? 'due' : 'all' }; }
       const first = playable().findIndex((d) => ticked.has(d.id)); // the chosen deck is on the part that is seen
       if (ticked.size < playable().length) board.top = Math.max(0, Math.min(first + 1, playable().length + 1 - desk.ROWS));
@@ -319,15 +459,39 @@
     const playable = () => decks.filter((d) => d.cardCount > 0);
     const say = (words) => { actor.say(words, 60000); if (actor.line) { actor.line.rows = wrap(actor.line.text, 112); } };
 
+    // Looking for a deck: every word has to be in its name or its course, capitals and accents do not matter.
+    const plain = (s) => String(s || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const words = () => plain(board?.query).split(/\s+/).filter(Boolean);
+    const found = () => { const all = words(); return playable().filter((d) => { const text = plain(`${d.title} ${d.courseCode}`); return all.every((q) => text.includes(q)); }); };
+    const everything = () => playable().every((d) => ticked.has(d.id));
+    function find(query) {
+      board.query = query;
+      board.top = 0;
+      boardButtons(FIND);
+      const n = found().length;
+      screen.announce(words().length ? `${n === 1 ? 'One deck' : `${n || 'No'} decks`} found` : 'All decks');
+      if (words().length && n && everything()) help(HELP.found);
+    }
+
     function boardRows() {
-      const list = playable();
+      const list = found();
+      const looking = words().length > 0;
       const sum = (key) => list.reduce((n, d) => n + d[key], 0);
       return list.length ? [
-        { all: true, title: 'All Decks', on: list.every((d) => ticked.has(d.id)), counts: { due: sum('dueCount'), new: sum('newCount'), all: sum('cardCount') } },
-        ...list.map((d) => ({ deck: d.id, title: d.title, on: ticked.has(d.id), paused: d.priority === 'paused', counts: { due: d.dueCount, new: d.newCount, all: d.cardCount } })),
+        ...(looking && list.length < 2 ? [] : [{ all: true, title: looking ? `All ${list.length} Found` : 'All Decks', on: list.every((d) => ticked.has(d.id)), counts: { due: sum('dueCount'), new: sum('newCount'), all: sum('cardCount') } }]),
+        ...list.map((d) => ({ deck: d.id, title: d.title, code: looking && words().some((q) => !plain(d.title).includes(q)) ? d.courseCode : '', on: ticked.has(d.id), paused: d.priority === 'paused', counts: { due: d.dueCount, new: d.newCount, all: d.cardCount } })),
       ] : [];
     }
     function boardOptions() {
+      if (board.pets) {
+        const turn = (key) => (by) => { const ids = Object.keys(DRILL[key]); drillPrefs[key] = ids[(ids.indexOf(drillPrefs[key]) + by + ids.length) % ids.length]; saveSetting(PETS_KEY, drillPrefs); };
+        const saves = prefs.reviews ? 'on' : 'off';
+        return [
+          { key: 'cards', label: 'Cards', value: DRILL.cards[drillPrefs.cards || 'due'], step: turn('cards'), about: () => (drillPrefs.cards === 'all' && prefs.reviews ? DRILL_HELP.cards.early : DRILL_HELP.cards[drillPrefs.cards || 'due']) },
+          { key: 'many', label: 'How Many', value: DRILL.many[drillPrefs.many], step: turn('many'), about: () => DRILL_HELP.many[drillPrefs.many] },
+          { key: 'reviews', label: 'Save Reviews', value: DRILL.reviews[saves], step: () => setPrefs({ reviews: !prefs.reviews }), about: () => DRILL_HELP.reviews[prefs.reviews ? 'on' : 'off'] },
+        ];
+      }
       const cycle = (key, of) => (by) => { const ids = Object.keys(of); setPrefs({ [key]: ids[(ids.indexOf(prefs[key]) + by + ids.length) % ids.length] }); };
       return [
         { key: 'cards', label: 'Cards', value: CARDS[prefs.cards || 'due'], step: cycle('cards', CARDS) },
@@ -337,30 +501,40 @@
     }
     function boardButtons(focus = null) {
       const all = boardRows();
+      const any = playable().length > 0;
       const { top } = board;
-      const rows = all.slice(top, top + desk.ROWS).map((r, i) => ({ ...r, id: `btn-arcade-deck-${top + i}`, index: top + i, label: `${r.title}. ${r.counts.due} due, ${r.counts.new} new, ${r.counts.all} in all. ${r.on ? 'Ticked' : 'Not ticked'}`, at: desk.deckRow(i), onHot: () => help(HELP.deck), onClick: () => toggle(r) }));
+      const look = any ? [{ id: FIND, label: 'Find a deck', at: desk.findAt, field: { value: board.query, holder: 'Find a deck', onInput: find } }, ...(board.query ? [{ id: 'btn-arcade-decks-clear', label: 'Clear the search', at: desk.clearAt, onHot: hotSound, onClick: () => { audio.back(); find(''); } }] : [])] : [];
+      const rows = all.slice(top, top + desk.ROWS).map((r, i) => ({ ...r, id: `btn-arcade-deck-${top + i}`, index: top + i, label: `${r.title}. ${r.counts.due} due, ${r.counts.new} new, ${r.counts.all} in all. ${r.on ? 'Ticked' : 'Not ticked'}`, at: desk.deckRow(i), onHot: () => help(words().length && everything() ? HELP.found : HELP.deck), onClick: () => toggle(r) }));
       const more = [[-1, top > 0], [1, top + desk.ROWS < all.length]].filter(([, on]) => on).map(([way]) => ({ id: `btn-arcade-decks-${way < 0 ? 'up' : 'down'}`, way, label: way < 0 ? 'Decks above' : 'Decks below', at: desk.scrollAt(way), onHot: hotSound, onClick: () => scroll(way) }));
-      const options = all.length ? boardOptions().map((row, i) => ({ id: `btn-arcade-opt-${row.key}`, row, label: `${row.label}: ${row.value}`, at: desk.optRow(i), onHot: () => help(HELP[row.key][prefs[row.key]]), onClick: (_e, x) => changeNight(row, desk.stepAt(x)) })) : [];
-      const start = all.length ? [{ id: 'btn-arcade-decks-start', label: 'Start', disabled: !board.summary.count, at: desk.startAt, onHot: () => help(HELP.start), onClick: buttonSound(begin) }] : [];
-      const back = { id: 'btn-arcade-decks-back', label: 'Back', at: desk.backAt, onHot: hotSound, onClick: buttonSound(() => openTitle({ settled: true }), 'back') };
+      const options = any ? boardOptions().map((row, i) => ({ id: `btn-arcade-opt-${row.key}`, row, label: `${row.label}: ${row.value}`, at: desk.optRow(i), onHot: () => help(about(row)), onClick: (_e, x) => changeNight(row, desk.stepAt(x)) })) : [];
+      const start = any ? [{ id: 'btn-arcade-decks-start', label: 'Start', disabled: !board.summary.count, at: desk.startAt, onHot: () => help(board.pets ? DRILL_HELP.start : HELP.start), onClick: buttonSound(begin) }] : [];
+      const back = { id: 'btn-arcade-decks-back', label: 'Back', at: desk.backAt, onHot: hotSound, onClick: buttonSound(leaveBoard, 'back') };
       Object.assign(board, { rows, more, options, start: null, back });
-      const list = [...rows, ...more, ...options, ...start, back];
+      const list = [...look, ...rows, ...more, ...options, ...start, back];
       const at = list.find((it) => it.id === focus && !it.disabled) || rows[0] || back;
       setItems(list, at.id);
       board.rows = items.filter((it) => it.counts); // these have their places now
       [board.more, board.options] = [items.filter((it) => it.way), items.filter((it) => it.row)];
       board.start = items.find((it) => it.id === 'btn-arcade-decks-start') || null;
       board.back = items.find((it) => it.id === back.id);
+      board.find = items.find((it) => it.field) || null;
+      board.clear = items.find((it) => it.id === 'btn-arcade-decks-clear') || null;
     }
     function help(words) { hotSound(); if (since > 400 && board?.ready) { say(words); actor.line.age = 9999; } } // a help text is there at once, and not typed
     function toggle(row) {
-      if (row.all) ticked = new Set(row.on ? [] : playable().map((d) => d.id)); else if (ticked.has(row.deck)) ticked.delete(row.deck); else ticked.add(row.deck);
+      const these = row.all ? found().map((d) => d.id) : [row.deck];
+      // Everything is ticked to begin with: whoever looks for a deck and picks it means that one alone.
+      const only = words().length > 0 && everything() && these.length < playable().length;
+      if (only) ticked = new Set(these); else for (const id of these) if (row.on) ticked.delete(id); else ticked.add(id);
       audio.chalk();
       board.message = '';
       boardButtons(screen.hot);
+      if (only) { say(these.length === 1 ? 'Just that one tonight!' : 'Just those tonight!'); actor.line.age = 9999; }
       countCards();
     }
-    function changeNight(row, by) { row.step(by); audio.click(); board.message = ''; boardButtons(`btn-arcade-opt-${row.key}`); help(HELP[row.key][prefs[row.key]]); countCards(); }
+    const about = (row) => (row.about ? row.about() : HELP[row.key][prefs[row.key]]);
+    const leaveBoard = () => (board.pets ? backToRoom() : openTitle({ settled: true }));
+    function changeNight(row, by) { row.step(by); audio.click(); board.message = ''; boardButtons(`btn-arcade-opt-${row.key}`); help(about(row)); countCards(); }
     function scroll(way, focus = null) {
       const top = Math.max(0, Math.min(board.top + way, boardRows().length - desk.ROWS));
       if (top === board.top) return;
@@ -384,20 +558,20 @@
       if (!playable().length) return;
       if (!ticked.size) { write('Tick a deck', [], true); return; }
       try {
-        const rows = await gather([...ticked], prefs.cards);
+        const rows = await gather([...ticked], wanted());
         const tonight = rows.slice(0, needed());
-        if (!tonight.length) { write(mine.message || NOTHING_DUE, [], true); return; }
-        if (prefs.cards === 'deck' && rows.length > tonight.length) { write(`${tonight.length} of ${rows.length} cards tonight, others next time`, rows); return; }
+        if (!tonight.length) { write(mine.message || (mine.pets ? 'Nothing is due here. Try: Include Not Due' : NOTHING_DUE), [], true); return; }
+        if (!mine.pets && prefs.cards === 'deck' && rows.length > tonight.length) { write(`${tonight.length} of ${rows.length} cards tonight, others next time`, rows); return; }
         const n = (test) => tonight.filter(test).length;
         const list = [[n((c) => c.status === 'due' || c.status === 'learning'), 'due'], [n((c) => c.status === 'new'), 'new'], [n((c) => c.status === 'scheduled'), 'not due yet']].filter(([k]) => k).map(([k, what]) => `${k} ${what}`);
-        write(`${tonight.length === 1 ? 'One card' : `${tonight.length} cards`} tonight: ${list.join(', ')}`, rows);
+        write(`${tonight.length === 1 ? 'One card' : `${tonight.length} cards`}${mine.pets ? '' : ' tonight'}: ${list.join(', ')}`, rows);
       } catch (err) { console.error('[kip arcade] the cards could not be counted', err); write('PolyKit could not read your cards', [], true); }
     }
 
     // ---------------------------------------------------------------- from the board into a night
     /** Asks first when something would be lost, or when cards do not fit the game. */
     function begin() {
-      if (openRun()) {
+      if (!board.pets && openRun()) {
         ask('A night is still open', 'Starting a new one ends it. What you built in it is gone then.', [['btn-arcade-ask-yes', 'Start a New Night', () => { saveSetting(RUN_KEY, null); prepare(); }], ['btn-arcade-ask-continue', 'Continue the Open One', goOn], ['btn-arcade-ask-back', 'Back', closePanel, 'back']]);
         return;
       }
@@ -408,7 +582,7 @@
       question = { title: name, text: words };
       const list = choices.map(([id, label, fn, sound], i) => ({ id, label, at: desk.askAt(i, choices.length), onHot: hotSound, onClick: buttonSound(fn, sound) }));
       setItems(list, list[0].id);
-      audio.mix('menu');
+      if (scene !== 'room' && !board?.pets) audio.mix('menu');
       screen.announce(`${name}. ${words}`);
       actor.feel('worry', 1600);
     }
@@ -425,21 +599,23 @@
     }
     const ids = () => [...ticked];
     function prepare() {
-      const { length } = prefs;
-      const choice = prefs.cards;
+      const { pets: forPets } = board;
+      const choice = wanted();
+      const many = needed();
+      const start = (cards) => (forPets ? startDrill(cards) : play({ cards }));
       panel = null;
       patiently(async (here) => {
         const rows = await gather(ids(), choice);
-        const cards = await readCards(study.card, rows.slice(0, needed()));
+        const cards = await readCards(study.card, rows.slice(0, many));
         if (!here()) return;
         if (!cards.length) { waiting = null; openDecks({ message: NOTHING_DUE }); return; }
         const { noAnswer, byHand } = unchecked(cards);
-        const go = (list) => { waiting = null; play({ cards: list }); };
+        const go = (list) => { waiting = null; start(list); };
         if (!noAnswer.length && !byHand.length) { go(cards); return; }
         // The ones that can be checked, and as many more of those as the night has room for.
-        const without = async () => { const rest = rows.filter((r) => r.marking !== 'self').slice(0, LENGTHS[length].blocks * PER_BLOCK); return checkedOnly(await readCards(study.card, rest)); };
+        const without = async () => { const rest = rows.filter((r) => r.marking !== 'self').slice(0, many); return checkedOnly(await readCards(study.card, rest)); };
         waiting = null;
-        warn({ noAnswer: noAnswer.length, byHand: byHand.length }, rows.some((r) => r.marking !== 'self') ? () => patiently(async (still_) => { const list = await without(); if (still_()) go(list); }) : null, () => play({ cards }));
+        warn({ noAnswer: noAnswer.length, byHand: byHand.length }, rows.some((r) => r.marking !== 'self') ? () => patiently(async (still_) => { const list = await without(); if (still_()) go(list); }) : null, () => start(cards));
       });
     }
     function warn(found, without, withThem) {
@@ -491,12 +667,13 @@
     }
 
     const pauseItem = () => ({ id: 'btn-arcade-pause', label: run.paused ? 'Resume' : 'Pause', at: menus.pauseButton, onClick: () => { root.document.activeElement?.blur?.(); setPaused(!run.paused); } });
+    const soundItem = () => ({ id: 'btn-arcade-pause-sound', label: soundLabel(), onClick: () => { stepSound(1); const it = items.find((x) => x.id === 'btn-arcade-pause-sound'); it.label = soundLabel(); screen.relabel(it.id, it.label); audio.click(); } });
     function pauseItems() {
       const list = [
         { id: 'btn-arcade-resume', label: 'Resume', onClick: buttonSound(() => setPaused(false)) },
         ...(sheet.card && !sheet.answered ? [{ id: 'btn-arcade-pause-skip', label: 'Skip This Card', onClick: buttonSound(() => { setPaused(false); sheet.skip(); }) }] : []),
         { id: 'btn-arcade-pause-how', label: 'How to Play', onClick: buttonSound(() => openHow()) },
-        { id: 'btn-arcade-pause-sound', label: soundLabel(), onClick: () => { stepSound(1); const it = items.find((x) => x.id === 'btn-arcade-pause-sound'); it.label = soundLabel(); screen.relabel(it.id, it.label); audio.click(); } },
+        soundItem(),
         { id: 'btn-arcade-pause-fullscreen', label: fullLabel(), onClick: buttonSound(toggleFull) },
         { id: 'btn-arcade-pause-menu', label: 'Save and Leave', onClick: buttonSound(() => openTitle({ settled: true }), 'back') },
         { id: 'btn-arcade-pause-dashboard', label: 'Back to PolyKit', onClick: buttonSound(leave, 'back') },
@@ -516,6 +693,7 @@
       place(items);
     }
     function setPaused(on) {
+      if (scene === 'room') { pauseRoom(on); return; }
       if (scene !== 'play' || run.over || run.paused === on) return;
       run.paused = on;
       if (on) {
@@ -576,12 +754,15 @@
       if (waiting) waiting.age += dt;
       const { g } = screen;
       if (!g || !scene) return;
+      const petsHere = scene === 'room' || (scene === 'decks' && Boolean(board?.pets));
+      mouse.show(petsHere, scene === 'room' && pointed);
       const now = `${screen.W}|${screen.H}|${screen.s}`;
       if (now !== shape) { shape = now; sheet.layout(); }
       if (scene === 'hall') stepHall(g, dt);
       if (scene === 'title') stepTitle(g, dt);
       if (scene === 'decks') stepDecks(g, dt);
       if (scene === 'play') stepPlay(g, dt);
+      if (scene === 'room') stepRoom(g, dt);
       if (how) { how.age += dt; desk.drawHow(g, screen, { items, page: how.page, t: clock, age: how.age }); }
       if (waiting?.age > WAIT_MS) desk.drawWaiting(g, screen, 'Getting your cards', clock, title?.colors || parts.titles.titleColors(meta.id));
       if (since < REVEAL_MS && !still()) shade(g, 0, 0, screen.W, screen.H, '#040811', 16 * (1 - since / REVEAL_MS));
@@ -589,12 +770,13 @@
 
     function stepHall(g, dt) {
       const { walker } = hall;
-      const item = items.find((it) => it.data?.arcadePick);
-      const to = screen.hot === item.id ? item.x - 14 : null;
+      const cabinets = items.filter((it) => it.game);
+      const shown = cabinets.find((it) => it.id === hall.shown);
+      const to = screen.hot === shown.id ? desk.standAt(shown.game.id)(screen) : null;
       walker.moving = to !== null && Math.abs(to - walker.x) > 1;
       if (walker.moving) { walker.facing = Math.sign(to - walker.x); walker.x += walker.facing * Math.min(Math.abs(to - walker.x), dt * 0.12); }
       place(items);
-      desk.drawHall(g, screen, { item, corner: items.filter((it) => it !== item), meta, best: Math.max(...Object.keys(STRENGTHS).flatMap((strength) => Object.keys(LENGTHS).map((length) => best({ strength, length })))), walker, look: look(), t: clock });
+      desk.drawHall(g, screen, { cabinets, shown, sign: items.find((it) => it.sign), crowd: hall.crowd, corner: items.filter((it) => !it.game && !it.sign), walker, look: look(), t: clock });
     }
 
     const overlay = (g, colors, dt) => {
@@ -615,8 +797,9 @@
       actor.lookAt(screen.pointer.x, screen.pointer.y);
       place(items);
       const empty = board.ready && !playable().length ? (board.failed ? 'PolyKit could not read your decks.' : 'No cards yet. Make a deck in the Study Hub, then come back!') : '';
-      const words = board.ready && !empty ? board.summary : { text: empty ? '' : 'Counting the cards' };
-      desk.drawDecks(g, screen, { rows: board.rows, options: board.options, scroll: board.more, start: board.start, back: board.back, summary: words, saves: prefs.reviews, actor, t: clock, empty });
+      const tonight = board.ready && !empty ? board.summary : { text: empty ? '' : 'Counting the cards' };
+      const none = board.ready && !empty && !board.rows.length ? ['NO DECK IS CALLED THAT', 'ESC CLEARS THE SEARCH'] : null;
+      desk.drawDecks(g, screen, { ...(board.pets && { title: 'FOR THE EGG' }), rows: board.rows, options: board.options, scroll: board.more, start: board.start, back: board.back, find: board.find, clear: board.clear, none, summary: tonight, saves: prefs.reviews, actor, t: clock, empty });
       if (!panel) { const k = desk.kipAt(screen); actor.drawBubble(g, { x: k.x, y: k.y - 82, from: k.x - 70 }, screen.W, -1); }
       overlay(g, parts.titles.titleColors(meta.id), dt);
     }
@@ -668,9 +851,17 @@
     function onKey(type, e) {
       if (destroyed || e.ctrlKey || e.metaKey || e.altKey) return;
       const code = e.code || '';
+      // In the search field the keys write. Down and Enter go to what was found, Esc empties it first.
+      if (scene === 'decks' && !panel && !waiting && e.target?.classList?.contains('kip-arcade-field')) {
+        if (type === 'up' || e.isComposing) return;
+        if (e.key === 'Escape') { if (board.query) { audio.back(); find(''); } else goBack(); taken(e); return; }
+        if (['ArrowDown', 'Enter', 'NumpadEnter'].includes(code)) { const to = board.rows[0]; if (to) { audio.move(); screen.focusOn(to.id); } taken(e); }
+        return;
+      }
       const playing = scene === 'play' && !run.over && !panel;
       if (type === 'up') {
         if (scene === 'play') game.key('up', code, e);
+        if (scene === 'room' && !panel) room.key('up', code, e);
         if (code === 'Space') e.preventDefault?.(); // a held Space would press the button it was let go on
         return;
       }
@@ -685,11 +876,19 @@
         return;
       }
       if (panel === 'pause' && code === 'KeyP' && !e.repeat) { setPaused(false); taken(e); return; }
+      if (scene === 'room' && !panel) {
+        if (room.mode === 'drill' || sheet.open) { if (sheet.onKey(e)) taken(e); return; }
+        if (code === 'KeyP' && !e.repeat) { setPaused(true); taken(e); return; }
+        const typed = e.target?.classList?.contains('kip-arcade-field');
+        if (room.key('down', code, e)) { taken(e); return; }
+        if (typed) return;
+      }
       const nav = NAV[code];
       if (panel === 'how' && nav?.[0]) { const page = how.page + nav[0]; if (desk.PAGES[page]) { audio.move(); openHow(page, 999); } taken(e); return; }
       const hot = items.find((it) => it.id === screen.hot);
       if (nav?.[0] && hot?.row && !['how', 'ask', 'warn'].includes(panel)) { if (scene === 'decks') changeNight(hot.row, nav[0]); else change(hot.row, nav[0]); taken(e); return; }
       // The list of decks moves on under the arrows when it is longer than the board.
+      if (scene === 'decks' && !panel && board.find && (code === 'Slash' || (nav?.[1] === -1 && hot?.counts && hot.index === 0))) { audio.move(); screen.focusOn(FIND); taken(e); return; }
       if (scene === 'decks' && !panel && nav?.[1] && hot?.counts) {
         const to = hot.index + nav[1];
         if (boardRows()[to] && (to < board.top || to >= board.top + desk.ROWS)) { scroll(nav[1], `btn-arcade-deck-${to}`); taken(e); return; }
@@ -700,19 +899,23 @@
 
     /** One step back. False when there is nowhere left to go, and the arcade may close. */
     function goBack() {
-      if (waiting) { waiting = null; openTitle({ settled: true }); return true; }
+      if (waiting) { waiting = null; if (board?.pets) openDecks(); else openTitle({ settled: true }); return true; }
       if (panel === 'how') { audio.back(); closeHow(); return true; }
       if (panel === 'options' || panel === 'ask' || panel === 'warn') { audio.back(); closePanel(); return true; }
       if (panel === 'results') { if (sheet.open) { sheet.close(); screen.focusOn('btn-arcade-look-again'); return true; } audio.back(); openTitle({ settled: true }); return true; }
       if (panel === 'board') { if (game.endReady) showResults(); return true; }
-      if (scene === 'play') { audio.click(); setPaused(!run.paused); return true; }
-      if (scene === 'decks') { audio.back(); openTitle({ settled: true }); return true; }
-      if (scene === 'title' && fromHall) { audio.back(); openHall(); return true; }
+      if (scene === 'room' && !panel && room.mode === 'base' && sheet.open) { audio.back(); sheet.close(); return true; }
+      if (scene === 'room' && !panel && room.back()) return true;
+      if (scene === 'play' || scene === 'room') { audio.click(); setPaused(!run.paused); return true; }
+      if (scene === 'decks') { audio.back(); leaveBoard(); return true; }
+      if (scene === 'title' && fromHall) { audio.back(); openHall({ back: meta.id }); return true; }
+      if (scene === 'hall' && onBreakGames) { audio.back(); onBreakGames(); return true; }
       return false;
     }
 
-    function onPointer(type, x, y) {
+    function onPointer(type, x, y, e) {
       if (destroyed) return;
+      if (scene === 'room') { if (!panel && !(sheet.open && room.mode === 'base')) room.pointer(type, x, y, e); return; }
       if (scene === 'play') {
         if (panel === 'board') { if (type === 'down' && game.endReady) showResults(); return; }
         if (panel === 'results') { if (type === 'down' && results.age < 0 && results.age > -CITY_MS + 500) results.age = 0; return; }
@@ -727,12 +930,18 @@
         audio.jump();
       }
     }
-    const onWheel = (e) => { if (scene === 'decks' && !panel && !waiting && Math.abs(e.deltaY) > 2) { scroll(Math.sign(e.deltaY)); e.preventDefault(); } };
+    const onWheel = (e) => {
+      // a question lies over everything: the wheel turns its page, wherever the pointer is
+      const page = sheet.open && screen.view.querySelector('.kip-arcade-question:not([hidden]) .kip-arcade-question-body');
+      if (page) { if (!page.contains(e.target) && page.scrollHeight > page.clientHeight) { e.preventDefault(); page.scrollTop += e.deltaY; } return; }
+      if (scene === 'room' && !panel && Math.abs(e.deltaY) > 2) { e.preventDefault(); const at = root.performance.now(); if (at - (onWheel.last || 0) > 170 && room.wheel(Math.sign(-e.deltaY))) onWheel.last = at; return; }
+      if (scene === 'decks' && !panel && !waiting && Math.abs(e.deltaY) > 2) { scroll(Math.sign(e.deltaY)); e.preventDefault(); } };
     screen.view.addEventListener('wheel', onWheel, { passive: false });
 
     // ---------------------------------------------------------------- from outside
-    /** Without decks: the study hall. With them (from a deck's menu): the game's title, with those decks ticked. */
-    function open({ deckIds = null } = {}) {
+    /** Without decks: the study hall. With them (from a deck's menu): the game's title, with those decks ticked. onBreakGames: a board in the hall then leads to the break games. */
+    function open({ deckIds = null, onBreakGames: back = null } = {}) {
+      onBreakGames = back;
       if (!deckIds?.length) { fromHall = true; openHall(); return; }
       fromHall = false;
       ticked = new Set(deckIds);
@@ -754,9 +963,9 @@
       destroy,
       setPaused,
       syncFullscreen,
-      getCurrentState: () => ({ currentGameId: scene === 'hall' ? null : meta.id, scene, panel, isPlaying: scene === 'play' && !run.over, isPaused: Boolean(run?.paused) }),
+      getCurrentState: () => ({ currentGameId: scene === 'hall' ? null : scene === 'room' || (scene === 'decks' && board?.pets) ? pets.id : meta.id, scene, panel, isPlaying: (scene === 'play' && !run.over) || scene === 'room', isPaused: Boolean(run?.paused) }),
       /** For the checks: where everything is. */
-      get inside() { return { screen, audio, sheet, game, results, board, prefs, tips, waiting, items }; },
+      get inside() { return { screen, audio, sheet, game, room, results, board, prefs, tips, waiting, items }; },
     };
   }
 

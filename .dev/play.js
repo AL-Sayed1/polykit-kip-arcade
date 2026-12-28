@@ -8,8 +8,9 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const { spawn } = require('node:child_process');
-const { decks } = require('./decks');
+const { decks, shelf } = require('./decks');
 
 const ROOT = path.join(__dirname, '..');
 const HOME = path.join(os.tmpdir(), 'kip-arcade-try');
@@ -24,6 +25,21 @@ function files(dir, base = dir) {
   });
 }
 
+/**
+ * The addon's file. A PolyKit that is not released yet still carries the number of the one before, so an addon that asks for
+ * the next one would be refused: here it asks for the one that is started.
+ */
+function pack(buildPackage, folder, version) {
+  const made = buildPackage(folder, { include: files(folder) });
+  const file = JSON.parse(zlib.gunzipSync(made));
+  const least = /^>=(\d+)\.(\d+)\.(\d+)$/.exec(file.manifest.polykit || '');
+  const has = version.split('.').map(Number);
+  const by = least ? least.slice(1).map((n, i) => Number(n) - has[i]).find((d) => d !== 0) || 0 : 0;
+  if (by <= 0) return made;
+  file.manifest.polykit = `>=${version}`;
+  return zlib.gzipSync(JSON.stringify(file));
+}
+
 /** Makes the folder PolyKit is to use and puts the decks and the addons in it. Returns the environment it needs. */
 function prepare({ polykit, home = HOME, fresh = false, addons = [] } = {}) {
   const dataDir = path.join(home, 'data');
@@ -35,11 +51,13 @@ function prepare({ polykit, home = HOME, fresh = false, addons = [] } = {}) {
 
   const { StudyDeckStore } = require(path.join(polykit, 'src', 'services', 'studyDeckStore'));
   const { buildPackage } = require(path.join(polykit, 'src', 'services', 'addonPackage'));
+  const { version } = JSON.parse(fs.readFileSync(path.join(polykit, 'package.json'), 'utf8'));
   const store = new StudyDeckStore({ dataDir });
-  if (!store.listDecks().length) for (const deck of decks()) store.createDeck(deck);
+  const there = new Set(store.listDecks().map((d) => d.title));
+  for (const deck of [...decks(), ...shelf()]) if (!there.has(deck.title)) store.createDeck(deck);
   for (const folder of [ROOT, ...addons]) {
     const { id } = JSON.parse(fs.readFileSync(path.join(folder, 'addon.json'), 'utf8'));
-    fs.writeFileSync(path.join(dataDir, 'addons', '.staged', `${id}.pkaddon`), buildPackage(folder, { include: files(folder) }));
+    fs.writeFileSync(path.join(dataDir, 'addons', '.staged', `${id}.pkaddon`), pack(buildPackage, folder, version));
   }
   return { env, dataDir, store };
 }
@@ -58,5 +76,9 @@ if (require.main === module) {
   delete inherited.ELECTRON_RUN_AS_NODE; // some terminals set it, and Electron would start as plain Node
   const electron = require(path.join(polykit, 'node_modules', 'electron'));
   console.log(`PolyKit is starting with made-up decks from ${path.dirname(env.POLYKIT_DATA_DIR)}.\nOpen Study Hub, then Study Games.`);
-  spawn(electron, [polykit], { cwd: polykit, env: inherited, stdio: 'inherit' }).on('exit', (code) => process.exit(code || 0));
+  const began = Date.now();
+  spawn(electron, [polykit], { cwd: polykit, env: inherited, stdio: 'inherit' }).on('exit', (code) => {
+    if (Date.now() - began < 6000) console.log('This PolyKit was open already. Close its window and start again to get the newest version of the addon.');
+    process.exit(code || 0);
+  });
 }

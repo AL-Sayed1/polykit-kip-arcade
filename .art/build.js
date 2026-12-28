@@ -3,6 +3,7 @@
 //   node .art/build.js <claude-pxl folder> [names]   draws .art/index.px.js and puts every picture in assets/
 //   node .art/build.js kip [PolyKit folder]          copies Kip's drawing code out of PolyKit into arcade/kip/
 //   node .art/build.js marks [PolyKit folder]        copies PolyKit's marking of answers into arcade/study/answerCheck.js
+//   node .art/build.js parts <claude-pxl folder>     writes the Kiplings' parts into arcade/kiplings/parts.js
 //   node .art/build.js lights                        works out which windows of Bounce Back's city light up (after its art)
 //
 // claude-pxl: https://github.com/crsolver/claude-pxl. A picture called `title_planets_sky` becomes
@@ -105,6 +106,56 @@ function readPng(file) {
   return { w, h, px };
 }
 
+/** What Kiplings are put together from, as rows of keys: their colours come from their genes, so they are no pictures. */
+function parts(pxl) {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'kip-arcade-parts-'));
+  const run = spawnSync(process.execPath, [path.join(pxl, 'bin', 'pxl.js'), 'build', path.join(__dirname, 'kiplingParts.px.js'), '--out', out, '--no-preview'], { encoding: 'utf8' });
+  if (run.status !== 0 || /\berror\b/.test(run.stdout + run.stderr)) throw new Error(run.stdout + run.stderr);
+  const source = fs.readFileSync(path.join(__dirname, 'kiplingParts.px.js'), 'utf8');
+  const keys = new Map([...source.match(/const PART_KEYS = \{([^}]*)\}/)[1].matchAll(/(\w): '#(\w{6})'/g)].map(([, key, hex]) => [hex, key]));
+  const found = {};
+  for (const file of fs.readdirSync(path.join(out, 'sprites')).sort()) {
+    const { w, h, px } = readPng(path.join(out, 'sprites', file));
+    const rows = [];
+    for (let y = 0; y < h; y += 1) {
+      let row = '';
+      for (let x = 0; x < w; x += 1) {
+        const i = (y * w + x) * 4;
+        const key = keys.get(px.toString('hex', i, i + 3));
+        if (px[i + 3] && !key) throw new Error(`${file}: a colour that is not one of the keys at ${x}, ${y}`);
+        row += px[i + 3] ? key : '.';
+      }
+      rows.push(row);
+    }
+    const [, kind, which] = path.basename(file, '.png').match(/^kl(Body|Coat|Ear|Eye|Tail|Mouth|Foot|Hand|Look|Wide|Say|Back|Top|Flame|Hat|Neck|Loose)(.*)$/);
+    if (/^\d+$/.test(which)) (found[kind] ||= [])[Number(which)] = rows;
+    else if (which) (found[kind] ||= {})[which] = rows;
+    else found[kind] = rows;
+  }
+  fs.rmSync(out, { recursive: true, force: true });
+  const list = (rows) => `[${rows.map((r) => `'${r}'`).join(', ')}]`;
+  const text = Object.entries(found).map(([kind, v]) => {
+    if (typeof v[0] === 'string') return `    ${kind}: ${list(v)},`;
+    if (Array.isArray(v)) return `    ${kind}: [\n${v.map((rows) => `      ${list(rows)},`).join('\n')}\n    ],`;
+    return `    ${kind}: {\n${Object.entries(v).map(([k, rows]) => `      ${k}: ${list(rows)},`).join('\n')}\n    },`;
+  }).join('\n');
+  fs.mkdirSync(path.join(ROOT, 'arcade', 'kiplings'), { recursive: true });
+  fs.writeFileSync(path.join(ROOT, 'arcade', 'kiplings', 'parts.js'), `// Kiplings: what they are put together from, as rows of keys (their meaning: .art/kiplingParts.px.js).
+// Written by .art/build.js: do not change it by hand.
+(function (root) {
+  'use strict';
+  const inNode = typeof module !== 'undefined' && Boolean(module.exports);
+  const parts = (root.KipArcadeParts = root.KipArcadeParts || {});
+  const api = { PARTS: {
+${text}
+  } };
+  parts.kiplingParts = api;
+  if (inNode) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+`);
+  console.log(Object.entries(found).map(([kind, v]) => `${kind}: ${typeof v[0] === 'string' ? 1 : Object.keys(v).length}`).join(', '));
+}
+
 /** The windows that light up one by one, in a mixed order, and the signs that come on together when a block has its power. */
 function lights() {
   const dark = readPng(path.join(ROOT, 'assets', 'bounce', 'city.png'));
@@ -162,5 +213,6 @@ const polykit = () => path.resolve(more || path.join(ROOT, '..', 'polykit'));
 if (what === 'kip') kip(polykit());
 else if (what === 'marks') marks(polykit());
 else if (what === 'lights') lights();
+else if (what === 'parts') parts(path.resolve(more));
 else if (what) { art(path.resolve(what), more); if (!more || /city/.test(more)) lights(); }
-else console.log('node .art/build.js <claude-pxl folder> [names]  |  node .art/build.js kip|marks [PolyKit folder]  |  node .art/build.js lights');
+else console.log('node .art/build.js <claude-pxl folder> [names]  |  node .art/build.js kip|marks [PolyKit folder]  |  node .art/build.js parts <claude-pxl folder>  |  node .art/build.js lights');

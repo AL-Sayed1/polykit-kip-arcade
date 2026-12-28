@@ -62,3 +62,14 @@ scene('logo_bounce', { w: 256, h: 104 }, (c) => {
   const hops = [[21, 13], [59, 13], [97, 13], [135, 13], [173, 13], [211, 13]]; hops.forEach(([x], i) => { if (i === hops.length - 1) return; for (let u = 0.08; u < 0.95; u += 0.13) { const [px, py] = [Math.round(x + u * 38), Math.round(12 - Math.sin(u * Math.PI) * (4 + i * 1.5))]; c.rect(px - 1, py - 1, 3, 3, 'k'); c.px(px, py, i < 2 ? 'q' : i < 4 ? 'o' : 'O'); } });
   const [x, y] = [226, 9]; for (const [dx, dy, l] of [[1, 0, 8], [-1, 0, 8], [0, 1, 7], [0, -1, 7], [1, 1, 5], [-1, -1, 5], [1, -1, 5], [-1, 1, 5]]) c.line(x, y, x + dx * l, y + dy * l, 'o'); c.circ(x, y, 6, 'k'); c.circ(x, y, 5, 'O'); c.circ(x, y, 4, 'y'); c.circ(x, y, 3, 'Y'); c.circ(x - 1, y - 1, 2, 'W');
 });
+
+// Its name in the study hall: the letters of the logo, small, on a frame like the signs on the roofs of the city.
+scene('title_beacon', { w: 112, h: 60 }, (c) => {
+  const opts = { W: 15, H: 19, T: 5, gap: 2, cuts: false };
+  const top = wordPixels(c, 'BOUNCE', opts); const low = wordPixels(c, 'BACK', opts);
+  // the frame behind them, down to the top of the cabinet
+  for (const x of [24, 86]) { c.rect(x - 1, 20, 5, 40, 'k'); c.vline(x, 20, 40, 'f'); c.vline(x + 1, 20, 40, 'd'); c.vline(x + 2, 20, 40, 'd'); }
+  for (const y of [46, 56]) { c.rect(24, y - 1, 64, 4, 'k'); c.hline(24, y, 64, 'f'); c.hline(24, y + 1, 64, 'd'); }
+  paintWord(c, low, 37, 32, { bands: ['U', 'u', 'u', 'T'], lit: 'W', low: 't', block: ['a', 't'], deep: 3 });
+  paintWord(c, top, 3, 9, { bands: ['Y', 'y', 'O', 'o'], lit: 'W', low: 'q', block: ['i', 'q'], deep: 3 });
+});

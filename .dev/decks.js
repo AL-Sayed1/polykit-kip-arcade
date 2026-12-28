@@ -57,4 +57,11 @@ function decks() {
   ];
 }
 
-module.exports = { decks };
+/** More names on the board, to try the search with (node .dev/play.js). What they ask is the capitals again. */
+function shelf() {
+  const { cards } = decks()[1];
+  return [['Cell Biology', 'BIO101'], ['Organic Chemistry', 'CHE210'], ['World History', 'HIS120'], ['Statistics for Beginners', 'MAT130'], ['Spanish Verbs', 'SPA101'], ['Café French', 'FRE101'], ['Music Theory', 'MUS105'], ['Human Anatomy', 'BIO220'], ['Astronomy', 'PHY115'], ['Art of the Renaissance', 'ART200']]
+    .map(([title, courseCode], i) => ({ title, courseCode, cards: cards.slice(i, i + 8).map((c) => ({ ...c, prompt: `${c.prompt} (${title})` })) }));
+}
+
+module.exports = { decks, shelf };

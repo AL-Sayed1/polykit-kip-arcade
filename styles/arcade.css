@@ -151,6 +151,66 @@
   pointer-events: auto;
 }
 
+/* A text field on the picture: its box is painted, its letters are the arcade's own. --u is one painted pixel. */
+.kip-arcade-field {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: calc(1 * var(--u)) 0 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  color: #ffd970;
+  caret-color: #ffd970;
+  font: calc(10 * var(--u)) / calc(12 * var(--u)) 'Kip Arcade', sans-serif;
+  text-transform: uppercase;
+  pointer-events: auto;
+}
+
+.kip-arcade-field:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.kip-arcade-field::placeholder {
+  color: #7fa595;
+  opacity: 1;
+}
+
+.kip-arcade-field::selection {
+  background: #ffd970;
+  color: #1a3530;
+}
+
+/* The mouse of Kiplings (arcade/kiplings/mouse.js). Over what can be picked up, a room paints a hand of its own. */
+.kip-arcade-mouse {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  width: calc(15 * var(--u));
+  height: calc(15 * var(--u));
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.kip-arcade-has-hand .kip-arcade-mouse,
+.kip-arcade-mouse[hidden] {
+  display: none;
+}
+
+.kip-arcade-has-mouse,
+.kip-arcade-has-mouse * {
+  cursor: none !important;
+}
+
+.kip-arcade-has-hand,
+.kip-arcade-has-hand .kip-arcade-hit {
+  cursor: none;
+}
+
 .kip-arcade-live {
   position: absolute;
   width: 1px;

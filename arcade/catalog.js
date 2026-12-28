@@ -11,6 +11,13 @@
   // Games that ask Study Hub cards. They open from the Study Hub and never in a break (study/desk.js).
   const STUDY_GAMES = [
     {
+      id: 'kiplings',
+      title: 'Kiplings',
+      tagline: 'Five small strangers live in this burrow. Pick one up.',
+      controls: 'Drag to lift and toss, tap to poke, stroke with an open hand. Or: arrows and Tab, Space to lift, Enter to poke, hold Enter to stroke.',
+      room: true, // no title and no score: its cabinet opens the room itself
+    },
+    {
       id: 'bounce_back',
       title: 'Bounce Back',
       tagline: 'Know a card, hang a bulb. One spark lights up the city.',

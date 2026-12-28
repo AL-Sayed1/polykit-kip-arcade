@@ -55,6 +55,9 @@
     // { kind: 'card' | 'list', since }. A card of the game's: revealed, keys(e, info), focus(). An addon's: panel, answered.
     let open = null;
     let roomy = false;
+    // Where it hangs and how it is dressed: over Bounce Back's board, unless the game says otherwise (hang).
+    const USUAL = { skin: '', top: TOP, least: EDGE, pipe: PIPE, across: 234, anchored: true, missed: 'you still get the peg, and the card comes back' }; // missed: what happens then, for whoever marks a card themself
+    let place = USUAL;
 
     // ---------------------------------------------------------------- its place
     /**
@@ -68,9 +71,9 @@
       const view = screen.view.getBoundingClientRect();
       const snap = (v, from) => Math.round((from + v) * d) / d - from;
       const [w, h] = [W * s, H * s];
-      const [ox, oy] = [(W - 480) / 2, H - 270]; // the scene's own corner
+      const [ox, oy] = [(W - 480) / 2, place.anchored ? H - 270 : 0]; // the scene's own corner
       const room = Math.floor(((w - EDGE * 2 * s) * d) / u);
-      const pipe = (oy + PIPE) * s;
+      const pipe = (oy + place.pipe) * s;
       let wide = Math.min(WIDE, room);
       const fits = () => {
         sheet.style.width = `${wide * u}px`;
@@ -81,18 +84,18 @@
       };
       sheet.style.setProperty('--u', `${u}px`);
       sheet.style.setProperty('--like', String(u / LIKE + 1e-5)); // a hair over, so that whole pixels stay whole
-      sheet.style.maxHeight = `${Math.floor(((h - EDGE * 2 * s) * d) / u) * u}px`;
+      sheet.style.maxHeight = `${Math.floor(((h - (place.least + EDGE) * s) * d) / u) * u}px`;
       const at = body.scrollTop;
       if (roomy) wide = Math.min(ROOMY, room);
       if (!fits() && !roomy && open?.host) { roomy = true; wide = Math.min(ROOMY, room); fits(); }
       body.scrollTop = at;
       // It hangs over the board. A tall card is pulled up until all of it can be seen.
       const [across, tall] = [(wide * u) / d, sheet.offsetHeight / d];
-      const top = Math.max(EDGE * s, Math.min((oy + TOP) * s, h - EDGE * s - tall));
-      const left = Math.max(EDGE * s, Math.min((ox + 234) * s - across / 2, w - EDGE * s - across));
+      const top = Math.max(place.least * s, Math.min((oy + place.top) * s, h - EDGE * s - tall));
+      const left = Math.max(EDGE * s, Math.min((ox + place.across) * s - across / 2, w - EDGE * s - across));
       sheet.style.transform = `translate(${snap(left, view.left)}px, ${snap(top, view.top)}px) scale(${1 / d})`; // its place in fractions, which left and top would round
       sharpen();
-      const onPipe = open?.kind !== 'list' && top > pipe + 6 * s;
+      const onPipe = open?.kind !== 'list' && top > pipe + (place.anchored ? 6 : 0) * s;
       sheet.style.setProperty('--chain', `${Math.round((onPipe ? top - pipe : top) * d)}px`);
     }
 
@@ -166,11 +169,12 @@
 
     // ---------------------------------------------------------------- a card
     /**
-     * card: as the feed gives it. number, of, back (it has been missed before), last (the last light). marked(verdict) runs
+     * card: as the feed gives it. number, of, back (it has been missed before), last (the last light), notes ([[text, class]],
+     * instead of what Bounce Back says about a heavy card). marked(verdict) runs
      * when the answer has been marked. Resolves with { verdict, share, tag, self, heard }, or { broken: true } when the
      * card could not be asked.
      */
-    function ask({ card, number, of, back = false, last = false, marked = null }) {
+    function ask({ card, number, of, back = false, last = false, notes: more = null, marked = null }) {
       return new Promise((done) => {
         const now = { kind: 'card', card, since: performance.now(), tell: marked };
         const mine = () => open === now;
@@ -180,7 +184,7 @@
         const label = `Card ${number} of ${of}`;
         const notes = [];
         if (back) notes.push(['Back again', 'is-back']);
-        if (card.heavy && !back) notes.push(['Three sparks', 'is-heavy']);
+        if (more) notes.push(...more); else if (card.heavy && !back) notes.push(['Three sparks', 'is-heavy']);
         if (card.selfMarked) notes.push(['Mark it yourself', '']);
         head.replaceChildren(el('span', 'kip-arcade-question-plate', last ? `Last Light ${number} of ${of}` : label), ...notes.map(([text, cls]) => el('span', `kip-arcade-question-note ${cls}`, text)));
         if (notes.length < 2) head.append(el('span', 'kip-arcade-question-deck', card.deck));
@@ -200,7 +204,7 @@
       const calc = drawNumbers(card.q);
       const front = text.question(card.q, { numbers: calc, onSize: () => { if (open) layout(); } });
       try {
-        const rows = ways.wayFor(card.q, card.selfMarked)(card.q, { answer, give: (r) => now.give('saved' in r ? r : { ...r, saved: save(card, r.verdict === 'right') }), back, calc });
+        const rows = ways.wayFor(card.q, card.selfMarked)(card.q, { answer, give: (r) => now.give('saved' in r ? r : { ...r, saved: save(card, r.verdict === 'right') }), back, calc, missed: place.missed });
         body.replaceChildren(front, ...rows, answer);
       } catch (err) { console.error('[kip arcade] a card could not be shown', err); now.give({ broken: true }); return; }
       show('card', label);
@@ -327,15 +331,16 @@
     }
 
     // ---------------------------------------------------------------- the look-again list
-    /** rows: [{ deckId, cardId, name, front, back, tag, wonBack }]. Resolves when it is closed. */
-    function list(rows) {
+    /** rows: [{ deckId, cardId, name, front, back, tag, wonBack }]. Resolves when it is closed. title, note: another name for it, and what stands beside it. */
+    function list(rows, { title = 'Look Again', note = rows.length === 1 ? 'One card' : `${rows.length} cards` } = {}) {
       return new Promise((done) => {
-        head.replaceChildren(el('h2', 'kip-arcade-question-plate', 'Look Again'));
-        if (rows.length) head.append(el('span', 'kip-arcade-question-deck', rows.length === 1 ? 'One card' : `${rows.length} cards`));
+        head.replaceChildren(el('h2', 'kip-arcade-question-plate', title));
+        if (rows.length && note) head.append(el('span', 'kip-arcade-question-deck', note));
         const all = rows.length ? el('ol', 'kip-arcade-question-list') : el('p', 'kip-arcade-question-front', 'Nothing to look at again.');
         for (const row of rows) {
           const li = el('li', row.wonBack ? 'is-won' : '');
-          li.append(el('p', 'kip-arcade-question-row', row.front), el('p', 'kip-arcade-question-row-back', row.back || 'No answer written'), el('p', 'kip-arcade-question-row-tag', tagWords(row.tag, row.wonBack)));
+          li.append(el('p', 'kip-arcade-question-row', row.front), el('p', 'kip-arcade-question-row-back', row.back || 'No answer written'));
+          if (row.tag !== '') li.append(el('p', 'kip-arcade-question-row-tag', tagWords(row.tag, row.wonBack)));
           if (onOpen && row.cardId) { const b = el('button', 'kip-arcade-question-btn kip-arcade-question-small', 'Open Card'); b.type = 'button'; b.setAttribute('aria-label', `Open the card ${row.name} in PolyKit`); b.addEventListener('click', () => { audio.click(); onOpen(row); }); li.append(b); }
           all.append(li);
         }
@@ -346,7 +351,7 @@
         delete sheet.dataset.verdict;
         roomy = false;
         open = { kind: 'list', close };
-        show('list', 'Look Again');
+        show('list', title);
         sheet.focus({ preventScroll: true });
       });
     }
@@ -425,6 +430,8 @@
       /** For the checks: the card that is asked. */
       get card() { return open?.card || null; },
       ask, list,
+      /** Where it hangs and how it is dressed, for another game than Bounce Back; without anything, as usual. */
+      hang(how = null) { sheet.classList.remove(...[place.skin].filter(Boolean)); place = { ...USUAL, ...how }; if (place.skin) sheet.classList.add(place.skin); },
       layout() { if (open && !sheet.hidden) layout(); },
       onKey,
       get open() { return Boolean(open); },

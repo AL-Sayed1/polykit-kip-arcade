@@ -67,10 +67,9 @@ PolyKitAddons.register('kip-arcade', async (api) => {
   /** kind: 'break' for the arcade of the breaks, 'study' for the games over Study Hub cards. One of them is open at a time. */
   function openStage(kind = 'break') {
     if (stage?.isOpen()) {
-      if (kind === opened) return controller;
-      closeArcade();
+      if (kind !== opened) { controller?.destroy?.(); controller = createController(kind); }
+      return controller;
     }
-    opened = kind;
     stage = api.stage.open({
       label: "Kip's Break Arcade",
       html: '<div class="sheet kip-arcade-modal"><div id="kip-arcade-cabinet-host"></div></div>',
@@ -83,6 +82,12 @@ PolyKitAddons.register('kip-arcade', async (api) => {
       },
       onFullScreenChange: () => controller?.syncFullscreen(),
     });
+    controller = createController(kind);
+    return controller;
+  }
+
+  function createController(kind) {
+    opened = kind;
     const shared = {
       hostEl: stage.element.querySelector('#kip-arcade-cabinet-host'),
       getFullscreen: () => Boolean(stage?.isFullScreen()),
@@ -96,19 +101,30 @@ PolyKitAddons.register('kip-arcade', async (api) => {
       loadMusic: (name) => api.invoke('music:track', name),
       onClose: () => closeArcade(),
     };
-    controller = kind === 'study' ? Arcade.createStudyController({ ...shared, study }) : Arcade.createArcadeController({
+    return kind === 'study' ? Arcade.createStudyController({ ...shared, study }) : Arcade.createArcadeController({
       ...shared,
+      // Only the hall of free play has the board that leads there; a break never shows that hall.
+      onStudyGames: () => openStudy({ onBreakGames: () => openMenu(menuLabels) }),
       onAwardXp: (xp, info) => {
         if (info) api.storage.set('lastGame', { gameId: info.gameId, score: info.score, isNewBest: Boolean(info.isNewBest), at: Date.now() });
         if (xp > 0) api.kip.awardXp(xp);
       },
     });
-    return controller;
   }
 
   // ---------------------------------------------------------------- the study games
   // They ask the person's own Study Hub cards. PolyKit picks the cards and keeps every review; there is no Kip XP for
   // playing, and no break is needed. That they open from the Study Hub is said in Help (app/help.js).
+  // One Kipling can stay on Kip's own desk (app/kipsRoom.js). While the games are open they say
+  // themselves what has changed; at any other time the file is read again after another window saved it.
+  const kipsRoom = window.KipArcadeKipsRoom(api, parts);
+  const lookAtBurrow = () => api.invoke('kiplings:peek').then((s) => kipsRoom.changed(s)).catch((err) => console.error('[kip arcade] the burrow could not be read', err));
+  let later = null;
+  api.on('kiplings:saved', () => { if (stage?.isOpen()) return; clearTimeout(later); later = setTimeout(lookAtBurrow, 1500); });
+  lookAtBurrow();
+
+  const holders = new Set();
+  api.on('kiplings:holder', ({ token } = {}) => { for (const fn of [...holders]) fn(token); });
   const study = {
     decks: () => api.invoke('study:decks'),
     queue: (opts) => api.study.queue(opts),
@@ -116,15 +132,27 @@ PolyKitAddons.register('kip-arcade', async (api) => {
     card: (deckId, cardId) => api.cards.read(deckId, cardId),
     picture: (ref) => api.attachments.read(ref),
     open: (deckId, cardId) => api.navigate.open({ kind: 'card', id: deckId, anchor: cardId }),
+    // The Kiplings are kept by the main module, which is the only one that writes their file. The window that opened them
+    // last has them; the others are told.
+    kiplings: {
+      open: (token) => api.invoke('kiplings:open', token),
+      save: (token, save) => api.invoke('kiplings:save', token, save),
+      export: (save) => api.invoke('kiplings:export', save),
+      import: () => api.invoke('kiplings:import'),
+      onHolder(fn) { holders.add(fn); return () => holders.delete(fn); },
+    },
+    kip: kipsRoom,
   };
   const openStudy = (opts = {}) => openStage('study')?.open(opts);
   const GAME_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4"/><circle cx="15.5" cy="11" r="1" fill="currentColor"/><circle cx="17.5" cy="13" r="1" fill="currentColor"/></svg>';
   api.surfaces.addAction({ surface: 'study.ribbon.study', id: 'study-games', label: 'Study Games', title: 'Play with your own cards', icon: GAME_ICON, run: () => openStudy() });
   api.content.addAction({ id: 'study-games', label: 'Play with These Cards', on: ['deck'], run: ({ ids }) => openStudy({ deckIds: ids }) });
 
+  let menuLabels = {}; // kept for the way back from the study games
   /** Free play: every unlocked game, no Kip XP. `labels` ({ header, mode, note }) re-titles the menu. */
   function openMenu(labels) {
-    openStage()?.openMenu(labels || {});
+    menuLabels = labels || {};
+    openStage()?.openMenu(menuLabels);
   }
 
   // ---------------------------------------------------------------- Pomodoro breaks
@@ -229,7 +257,10 @@ PolyKitAddons.register('kip-arcade', async (api) => {
   });
 
   // ---------------------------------------------------------------- Help
-  if (window.KipArcadeShowcase) api.help.registerShowcase('titles', (host, ctx) => window.KipArcadeShowcase.titles(host, { ...ctx, look: kipLook }));
+  if (window.KipArcadeShowcase) {
+    api.help.registerShowcase('titles', (host, ctx) => window.KipArcadeShowcase.titles(host, { ...ctx, look: kipLook }));
+    api.help.registerShowcase('burrow', (host) => window.KipArcadeShowcase.burrow(host));
+  }
   if (window.KipArcadeHelp) {
     api.help.addPages(window.KipArcadeHelp.pages);
     api.help.addSections('pomodoro', window.KipArcadeHelp.pomodoroSections);

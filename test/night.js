@@ -11,10 +11,13 @@ const DIR = path.join(__dirname, '..');
 const FRAME = 50; // ms, the longest step the screen takes at once
 
 /** The decks of .dev/decks.js as PolyKit keeps them: with ids. */
-const decks = (titles = null) => made.decks().filter((d) => !titles || titles.includes(d.title)).map((d) => {
+const withIds = (list) => list.map((d) => {
   const id = `deck_${d.title.toLowerCase().replace(/\W+/g, '_')}`;
   return { priority: 'studying', tags: [], ...d, id, cards: d.cards.map((c, i) => ({ explanation: '', ...c, id: `${id}_${i + 1}` })) };
 });
+const decks = (titles = null) => withIds(made.decks().filter((d) => !titles || titles.includes(d.title)));
+/** Ten more, to look for one among them. */
+const shelfDecks = () => withIds(made.shelf());
 
 /** opts: what loadAddon takes. seed: for everything the page leaves to chance. */
 async function openWindow({ seed = 7, ...opts } = {}) {
@@ -54,7 +57,7 @@ async function openWindow({ seed = 7, ...opts } = {}) {
   }
 
   // ---------------------------------------------------------------- a canvas, and the pictures
-  const gives = { getImageData: (_x, _y, w, k) => ({ data: new Uint8ClampedArray(w * k * 4) }), createPattern: () => ({}), measureText: (t) => ({ width: String(t).length * 6 }) };
+  const gives = { getImageData: (_x, _y, w, k) => ({ data: new Uint8ClampedArray(w * k * 4) }), createImageData: (w, k) => ({ data: new Uint8ClampedArray(w * k * 4) }), createPattern: () => ({}), measureText: (t) => ({ width: String(t).length * 6 }) };
   const pen = (canvas) => new Proxy({ canvas }, {
     get: (o, k) => (k in o ? o[k] : (...args) => {
       const odd = args.find((a) => a === undefined || a === null || Number.isNaN(a));
@@ -96,6 +99,8 @@ async function openWindow({ seed = 7, ...opts } = {}) {
     const at = doc.activeElement?.closest?.('.kip-arcade-question') && inside().sheet.open ? doc.activeElement : doc;
     for (const type of ['keydown', 'keyup']) at.dispatchEvent(Object.assign(new win.Event(type, { bubbles: true, key: KEYS[code] || code.replace(/^(Digit|Key)/, '') }), { code, ...more }));
   }
+  /** A turn of the wheel over an element. Gives back whether somebody took it, so that the page there does not move by itself. */
+  function wheel(at, deltaY) { const e = Object.assign(new win.Event('wheel', { bubbles: true, cancelable: true }), { deltaY }); at.dispatchEvent(e); return e.defaultPrevented; }
   function click(id) {
     const b = $(`#${id}`);
     if (!b) throw new Error(`There is no button ${id}; there are ${$$('button').map((x) => x.id).filter(Boolean).join(', ')}`);
@@ -194,6 +199,7 @@ async function openWindow({ seed = 7, ...opts } = {}) {
     if (state().panel === 'warn') { click(warned); await until(() => state().scene === 'play', 'the night'); }
   }
   return {
+    wheel,
     h, win, doc, mistakes, pass, until, press, click, answer, play, open, board, start, state, inside, $, $$,
     stored: (key) => h.plain(h.app.api.storage.get(key, null)),
     get desk() { return desk; },
@@ -202,4 +208,4 @@ async function openWindow({ seed = 7, ...opts } = {}) {
   };
 }
 
-module.exports = { openWindow, decks, DIR };
+module.exports = { openWindow, decks, shelfDecks, DIR };
