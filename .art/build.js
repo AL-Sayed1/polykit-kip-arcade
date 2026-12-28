@@ -4,6 +4,7 @@
 //   node .art/build.js kip [PolyKit folder]          copies Kip's drawing code out of PolyKit into arcade/kip/
 //   node .art/build.js marks [PolyKit folder]        copies PolyKit's marking of answers into arcade/study/answerCheck.js
 //   node .art/build.js parts <claude-pxl folder>     writes the Kiplings' parts into arcade/kiplings/parts.js
+//   node .art/build.js icon <claude-pxl folder>      draws the addon's icon (.art/icon.px.js) into logo.png
 //   node .art/build.js lights                        works out which windows of Bounce Back's city light up (after its art)
 //
 // claude-pxl: https://github.com/crsolver/claude-pxl. A picture called `title_planets_sky` becomes
@@ -104,6 +105,40 @@ function readPng(file) {
     if (color === 3) { const k = flat[i]; palette.copy(px, i * 4, k * 3, k * 3 + 3); if (clear && k < clear.length) px[i * 4 + 3] = clear[k]; } else flat.copy(px, i * 4, i * each, i * each + each);
   }
   return { w, h, px };
+}
+
+/** Pixels, four bytes each, as a PNG. */
+function writePng(file, { w, h, px }) {
+  const chunk = (type, body) => {
+    const data = Buffer.concat([Buffer.from(type, 'latin1'), body]);
+    const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    size.writeUInt32BE(body.length);
+    sum.writeUInt32BE(zlib.crc32(data));
+    return Buffer.concat([size, data, sum]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w);
+  head.writeUInt32BE(h, 4);
+  head.set([8, 6], 8); // 8 bits a channel, with transparency
+  const rows = Array.from({ length: h }, (_, y) => Buffer.concat([Buffer.alloc(1), px.subarray(y * w * 4, (y + 1) * w * 4)]));
+  fs.writeFileSync(file, Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(Buffer.concat(rows), { level: 9 })), chunk('IEND', Buffer.alloc(0))]));
+}
+
+/** The addon's icon, each pixel eight times as large, so that it stays sharp wherever it is shown. */
+function icon(pxl) {
+  const TIMES = 8;
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'kip-arcade-icon-'));
+  const run = spawnSync(process.execPath, [path.join(pxl, 'bin', 'pxl.js'), 'build', path.join(__dirname, 'icon.px.js'), '--out', out, '--no-preview'], { encoding: 'utf8' });
+  if (run.status !== 0 || /\berror\b/.test(run.stdout + run.stderr)) throw new Error(run.stdout + run.stderr);
+  const { w, h, px } = readPng(path.join(out, 'sprites', 'icon.png'));
+  const big = Buffer.alloc(w * h * 4 * TIMES * TIMES);
+  for (let y = 0; y < h * TIMES; y += 1) for (let x = 0; x < w * TIMES; x += 1) {
+    const from = (Math.floor(y / TIMES) * w + Math.floor(x / TIMES)) * 4;
+    px.copy(big, (y * w * TIMES + x) * 4, from, from + 4);
+  }
+  writePng(path.join(ROOT, 'logo.png'), { w: w * TIMES, h: h * TIMES, px: big });
+  fs.rmSync(out, { recursive: true, force: true });
+  console.log(`logo.png, ${w * TIMES} x ${h * TIMES}`);
 }
 
 /** What Kiplings are put together from, as rows of keys: their colours come from their genes, so they are no pictures. */
@@ -214,5 +249,6 @@ if (what === 'kip') kip(polykit());
 else if (what === 'marks') marks(polykit());
 else if (what === 'lights') lights();
 else if (what === 'parts') parts(path.resolve(more));
+else if (what === 'icon') icon(path.resolve(more));
 else if (what) { art(path.resolve(what), more); if (!more || /city/.test(more)) lights(); }
-else console.log('node .art/build.js <claude-pxl folder> [names]  |  node .art/build.js kip|marks [PolyKit folder]  |  node .art/build.js parts <claude-pxl folder>  |  node .art/build.js lights');
+else console.log('node .art/build.js <claude-pxl folder> [names]  |  node .art/build.js kip|marks [PolyKit folder]  |  node .art/build.js parts|icon <claude-pxl folder>  |  node .art/build.js lights');

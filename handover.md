@@ -161,6 +161,7 @@ node .art/build.js <claude-pxl folder> [names]    draws everything, or only the 
 node .art/build.js kip [PolyKit folder]           copies Kip's drawing code from PolyKit
 node .art/build.js marks [PolyKit folder]         copies PolyKit's marking of answers
 node .art/build.js parts <claude-pxl folder>      writes what Kiplings are put together from
+node .art/build.js icon <claude-pxl folder>       draws the addon's icon, .art/icon.px.js, into logo.png
 node .art/build.js lights                         finds the windows in Bounce Back's city (after changing it)
 node .art/font.js                                 makes the fonts of the question sheet from the arcade's lettering
 ```
