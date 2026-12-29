@@ -70,15 +70,6 @@
       ],
       "versions": [
         {
-          "version": "2.2.0",
-          "polykit": "4.4.0",
-          "url": "https://github.com/AL-Sayed1/polykit-kip-arcade/releases/download/kip-arcade-v2.2.0/kip-arcade.pkaddon",
-          "sha256": "142a60a05b3cf3e55242e9f4d705f85c2b3f5a8cc7fedf7eee14adc24c777e12",
-          "size": 19468755,
-          "date": "2026-12-29",
-          "notes": "- With PolyKit Sync, what you play on two computers becomes one: every Kipling stays, and the higher scores count.\n- An open burrow takes in what you played on your other computer."
-        },
-        {
           "version": "2.1.2",
           "polykit": "4.3.2",
           "url": "https://github.com/AL-Sayed1/polykit-kip-arcade/releases/download/kip-arcade-v2.1.2/kip-arcade.pkaddon",
