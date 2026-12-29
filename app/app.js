@@ -149,7 +149,7 @@ PolyKitAddons.register('kip-arcade', async (api) => {
   api.content.addAction({ id: 'study-games', label: 'Play with These Cards', on: ['deck'], run: ({ ids }) => openStudy({ deckIds: ids }) });
 
   let menuLabels = {}; // kept for the way back from the study games
-  /** Free play: every unlocked game, no Kip XP. `labels` ({ header, mode, note }) re-titles the menu. */
+  /** Free play: every game, no Kip XP. `labels` ({ header, mode, note }) re-titles the menu. */
   function openMenu(labels) {
     menuLabels = labels || {};
     openStage()?.openMenu(menuLabels);

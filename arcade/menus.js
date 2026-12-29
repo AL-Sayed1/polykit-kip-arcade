@@ -171,7 +171,7 @@
     for (const i of [0, 1, 2]) if (!hot || still() || Math.floor(t / 160) % 4 !== i) g.grid(x + (way > 0 ? 90 + i * 5 + step : 22 - i * 5 - step), y + 23, way > 0 ? 'a..\n.a.\n..a\n.a.\na..' : '..a\n.a.\na..\n.a.\n..a', { a: glow });
   }
 
-  /** games: [{ meta, item, locked, level, best }]; sign: the button of the board to the study games, if there is one; walker: { x, facing, moving } is the small Kip. */
+  /** games: [{ meta, item, best }]; sign: the button of the board to the study games, if there is one; walker: { x, facing, moving } is the small Kip. */
   function drawHall(g, screen, { games, corner, sign, walker, look, t, header, note }) {
     const { W, H } = screen;
     g.rect(0, 0, W, H, HALL.edge);
@@ -184,30 +184,23 @@
       drawSign(g, screen, sign, { title: 'STUDY', about: 'KIPLINGS!', way: 1, t, who: (x, y) => standing(g, [{ genes, x, y }], t, { glad: screen.hot === sign.id }) });
     }
     let about = null;
-    for (const { meta, item, locked, level, best } of games) {
+    for (const { meta, item, best } of games) {
       const hot = screen.hot === item.id;
-      const y = item.y - (hot && !locked ? 3 : 0);
-      if (hot && !locked) { pool(g, item.x + 40, y + 50, 58, '#7b58c9', 0.1, 4); about = { meta, best }; }
-      if (hot && locked) about = { locked: level };
+      const y = item.y - (hot ? 3 : 0);
+      if (hot) { pool(g, item.x + 40, y + 50, 58, '#7b58c9', 0.1, 4); about = { meta, best }; }
       const small = smallTitle(meta.id, SCREEN_HOLE.w, SCREEN_HOLE.h);
       g.rect(item.x + SCREEN_HOLE.x, y + SCREEN_HOLE.y, SCREEN_HOLE.w, SCREEN_HOLE.h, '#05040f');
-      if (small && !locked) {
+      if (small) {
         g.img(small, item.x + SCREEN_HOLE.x, y + SCREEN_HOLE.y);
         if (!hot) tint(g, item.x + SCREEN_HOLE.x, y + SCREEN_HOLE.y, SCREEN_HOLE.w, SCREEN_HOLE.h, '#05040f', 0.35);
         else if (blink(t, 480)) draw(g, item.x + 40, y + SCREEN_HOLE.y + 33, 'PLAY', { color: '#ffffff', edge: '#05040f', align: 'c' });
       }
       g.img(pic(`cabinet/${ART[meta.id]}`), item.x, y);
-      if (locked) {
-        tint(g, item.x + 1, y, 78, 152, '#0b0820', 0.72);
-        g.grid(item.x + 33, y + 40, '....kkkkkk....\n...kDDDDDDk...\n..kDDkkkkDDk..\n..kDDk..kDDk..\n..kDDk..kDDk..\n.kkkkkkkkkkkk.\nkoooooooooooyk\nkoooookkooooyk\nkoooookkooooyk\nkooooookoooook\nkooooooooooook\n.kkkkkkkkkkkk.', { D: '#9a9ab8', o: '#ffb45c', y: '#ffe0a0', k: '#05040f' });
-        draw(g, item.x + 40, y + 58, `LV ${level}`, { color: '#ffb45c', edge: '#05040f', align: 'c' });
-      }
       if (hot) for (const [dx, dy] of [[2, 1], [76, 1]]) g.rect(item.x + dx, y + dy, 2, 22, '#ffffff');
     }
     drawMini(g, walker.x, H - 34, { look, t, pose: walker.moving ? 'run' : 'stand', face: walker.moving ? 'open' : 'happy', lean: walker.moving ? walker.facing : 0 });
     const lineY = H - 24;
-    if (about?.locked) draw(g, W / 2, lineY, `UNLOCKS AT KIP LV ${about.locked}`, { color: HALL.hot, edge: HALL.edge, align: 'c' });
-    else if (about) {
+    if (about) {
       draw(g, W / 2, lineY, about.meta.tagline, { color: HALL.text, edge: HALL.edge, align: 'c' });
       draw(g, W / 2, lineY + 11, about.best > 0 ? `BEST ${score(about.best)}` : 'NO SCORE YET', { color: HALL.hot, edge: HALL.edge, align: 'c' });
     } else if (sign && screen.hot === sign.id) {

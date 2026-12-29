@@ -161,30 +161,25 @@
       hall = {
         line: pickOne(HALL_LINES),
         walker: { x: screen.W / 2, to: null, facing: 1, moving: false },
-        games: GAMES.map((g, i) => {
-          const locked = !isGameUnlocked(g.id, kipLevel());
-          const level = getGameUnlockLevel(g.id);
-          return {
-            meta: g, locked, level, best: stats.highScores[g.id] || 0,
-            item: {
-              id: `btn-arcade-cabinet-${g.id}`,
-              label: locked ? `Locked cabinet. Unlocks at Kip Lv ${level}` : `Play ${g.title}`,
-              at: menus.cabinetAt(i),
-              data: locked ? {} : { arcadePick: g.id },
-              onHot: () => { if (hall && hall.hot !== i) { hall.hot = i; audio.move(); } },
-              onClick: locked
-                ? () => { audio.back(); fx.shake(2); }
-                : () => { audio.select(); launchGame(g.id, { mode: 'free' }); },
-            },
-          };
-        }),
+        // Every game is open in free play, whatever Kip's level: levels only decide what a break draws.
+        games: GAMES.map((g, i) => ({
+          meta: g, best: stats.highScores[g.id] || 0,
+          item: {
+            id: `btn-arcade-cabinet-${g.id}`,
+            label: `Play ${g.title}`,
+            at: menus.cabinetAt(i),
+            data: { arcadePick: g.id },
+            onHot: () => { if (hall && hall.hot !== i) { hall.hot = i; audio.move(); } },
+            onClick: () => { audio.select(); launchGame(g.id, { mode: 'free' }); },
+          },
+        })),
         sign: onStudyGames ? { id: 'btn-arcade-study-games', label: 'Go to the study games: Kiplings and Bounce Back', at: menus.signAt(1), onHot: () => { if (hall && hall.hot !== 'sign') { hall.hot = 'sign'; audio.move(); } }, onClick: buttonSound(() => onStudyGames()) } : null,
         corner: [
           { id: 'btn-arcade-close', label: 'Close', at: (s) => ({ x: s.W - 34, y: 2, w: 30, h: 13 }), onClick: buttonSound(leave, 'back') },
           { id: 'btn-arcade-menu-fullscreen', label: fullscreenLabel(), at: (s) => ({ x: s.W - 108, y: 2, w: 70, h: 13 }), onClick: buttonSound(toggleFullscreen) },
         ],
       };
-      const start = hall.games.find((x) => x.meta.id === from?.id && !x.locked) || hall.games[0];
+      const start = hall.games.find((x) => x.meta.id === from?.id) || hall.games[0];
       screen.setButtons([...hall.games.map((x) => x.item), ...(hall.sign ? [hall.sign] : []), ...hall.corner], { focus: start.item.id });
       place(hall.games.map((x) => x.item));
       screen.announce(`Kip's Break Arcade. ${labels.header}. Pick a cabinet.`);
@@ -638,9 +633,8 @@
     function launchGame(gameId, { mode: how = 'pomodoro', skipIntro: noDive = false, skipMenu = false } = {}) {
       mode = how === 'free' ? 'free' : 'pomodoro';
       const next = getGameMeta(gameId);
-      if (!isGameUnlocked(next.id, kipLevel())) {
-        if (mode === 'free') openMenu();
-        else launchGame(pickRandomGameId(Math.random, kipLevel()), { mode, skipIntro: noDive, skipMenu });
+      if (mode === 'pomodoro' && !isGameUnlocked(next.id, kipLevel())) {
+        launchGame(pickRandomGameId(Math.random, kipLevel()), { mode, skipIntro: noDive, skipMenu });
         return;
       }
       if (skipMenu) { meta = next; launchPlay(); } else openTitle(next, { dive: !noDive });

@@ -11,7 +11,7 @@
     "Finish a focus session and Kip picks a game for your break: drop planets into a jam jar, stack late library books, or catch records on the beat.",
     "Then there are the two that ask your own cards. Kiplings are small creatures whose eggs hatch when you know your answers, and Bounce Back is pinball in a city that lost its power.",
     "No streaks, no hunger, no guilt. A week away costs nothing.",
-    "One more thing: the arcade has a secret menu. If you were ever invincible in a certain shooter from 1993, you already know what to type."
+    "One more thing: there's a secret menu. Open Spotlight with Ctrl+K (⌘K on a Mac) and type the cheat code that made you invincible in a certain shooter from 1993. It lets you play any of the games at any moment, no break needed."
   ],
   "pictures": [
     {
@@ -20,14 +20,22 @@
     },
     {
       "file": "store/2.webp",
-      "caption": "Planet Jam: from little Pluto to the Sun"
+      "caption": "Finish a focus session, then press Game at the top"
     },
     {
       "file": "store/3.webp",
-      "caption": "Lo-Fi Beat Tapper: catch records on the beat"
+      "caption": "In the Study Hub, press Study Games to play with your own cards"
     },
     {
       "file": "store/4.webp",
+      "caption": "Planet Jam: from little Pluto to the Sun"
+    },
+    {
+      "file": "store/5.webp",
+      "caption": "Lo-Fi Beat Tapper: catch records on the beat"
+    },
+    {
+      "file": "store/6.webp",
       "caption": "Study games ask your own decks"
     }
   ]

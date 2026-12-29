@@ -73,24 +73,18 @@ test('Escape closes the cheat-code free-play menu; free play gives no XP', async
   }
 });
 
-test('games wait for Kip levels 4 and 7, which are on his roadmap', async () => {
+test('free play has every game at any level; two of them join the breaks at Kip levels 4 and 7, which are on his roadmap', async () => {
   const low = await loadAddon(DIR, { quiet: true, kipLevel: 3 });
   try {
     cheat(low).action();
     await low.settle();
-    assert.deepEqual(picks(low.app.stage), ['late_lecture', 'overdue', 'planet_jam']);
-    assert.match(low.app.stage.element.textContent, /Unlocks at Kip Lv 4/);
+    assert.deepEqual(picks(low.app.stage), ['late_lecture', 'lofi_tapper', 'overdue', 'planet_jam', 'signal_untangle']);
+    low.app.stage.element.querySelector('[data-arcade-pick="signal_untangle"]').click();
+    await low.settle();
+    assert.deepEqual(picks(low.app.stage), [], 'a press opens it');
     assert.deepEqual(Array.from(low.app.kipUnlocks, (u) => [u.id, u.level]), [['lofi-tapper', 4], ['signal-untangle', 7], ['phosphor-mint', 10], ['sunset-gold', 15], ['starlight', 18]]);
   } finally {
     await low.close();
-  }
-  const high = await loadAddon(DIR, { quiet: true, kipLevel: 7 });
-  try {
-    cheat(high).action();
-    await high.settle();
-    assert.deepEqual(picks(high.app.stage), ['late_lecture', 'lofi_tapper', 'overdue', 'planet_jam', 'signal_untangle']);
-  } finally {
-    await high.close();
   }
 });
 

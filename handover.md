@@ -8,9 +8,9 @@ Five pixel-art arcade games for Pomodoro breaks: **Planet Jam**, **Overdue**, **
 
 - A finished (not skipped) Pomodoro focus session offers **Play Break Game**. Kip draws a game from the ones he has unlocked, and the game gives Kip XP when it ends. The drawn game stays the same for the whole break.
 - The arcade opens over the whole window, full screen by default. A break game starts with a dive into Kip's screen.
-- **The break games open only on an earned Pomodoro break**, or from the cheat code `iddqd` typed in full in Spotlight (free play, no XP; Help and README do not mention it). There is no Spotlight entry for `arcade` or a game's name, no keyboard shortcut and no page. The owner wants it kept that way: do not add other ways in.
+- **The break games open only on an earned Pomodoro break**, or from the cheat code `iddqd` typed in full in Spotlight (free play with every game at any Kip level, no XP; Help and README do not mention it, and the addon's page in the store hints at it). There is no Spotlight entry for `arcade` or a game's name, no keyboard shortcut and no page. The owner wants it kept that way: do not add other ways in.
 - **The study games open from the Study Hub**, by **Study Games** in its ribbon or **Play with These Cards** in a deck's menu, and never in a break. The free-play hall has a board that leads to them, and the study hall one back, only for whoever came that way (`onStudyGames` and `onBreakGames` in `app/app.js`; the owner asked for it).
-- Lo-Fi Beat Tapper opens at Kip level 4 and the Signal puzzle at level 7. Three cabinet frames open at levels 10, 15 and 18 and are chosen in Kip's wardrobe.
+- Lo-Fi Beat Tapper joins the breaks at Kip level 4 and the Signal puzzle at level 7. Three cabinet frames open at levels 10, 15 and 18 and are chosen in Kip's wardrobe.
 - There is no sidebar page and no Settings row.
 
 ## The games
