@@ -17,6 +17,7 @@ include('bounceSheet.px.js');
 include('bounceBig.px.js');
 include('bounceTitle.px.js');
 include('bounceBosses.px.js');
+include('bounceFinals.px.js');
 include('bounceDecks.px.js');
 include('kiplingsRoom.px.js');
 include('kiplingsRooms.px.js');

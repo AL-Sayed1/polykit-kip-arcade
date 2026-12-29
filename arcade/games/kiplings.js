@@ -30,7 +30,7 @@
   /**
    * screen, arcade (sounds): as the study controller has them. host: { store (kiplings:* of main.js), setItems(list, focus),
    * items(), hover(), hand(on), point(on), busy(): the mouse is on a button, drill(): opens the board with the decks, openCard(page), kip: { can, changed(state) }:
-   * what goes into Kip's own room (app/kipsRoom.js) }.
+   * what goes into Kip's own room (app/kipsRoom.js), actor: Kip }.
    */
   function create({ screen, arcade, host }) {
     const view = createRoomView();
@@ -56,7 +56,7 @@
     const shared = { screen, arcade, keeper, view, sound, fx, show, figures, spec };
     const base = createBase(shared, {
       setItems: host.setItems, items: host.items, hover: host.hover, hand: host.hand, point: host.point, busy: host.busy, drill: host.drill, openCard: host.openCard, contest: startContest, changed,
-      get canVisit() { return Boolean(host.kip?.can); },
+      get canVisit() { return Boolean(host.kip?.can); }, actor: host.actor,
       toKip(id) {
         keeper.s.home = id; keeper.touch(); changed();
         base.note(id ? `${Life.find(keeper.s, id).name} sits on Kip's desk on Today now, too.` : 'It is back.', 'heart');
@@ -69,10 +69,10 @@
       mode = 'load';
       host.setItems([], null);
       try {
-        const { first, away } = await keeper.load();
+        const { away } = await keeper.load();
         if (gone) return;
         mode = 'base';
-        base.enter({ first, away });
+        base.enter({ away });
         changed();
       } catch (err) { console.error('[kip arcade] the Kiplings could not be read', err); if (!gone) { failed = true; taken(); } }
     }
@@ -94,6 +94,7 @@
       left = root.performance.now();
       mode = 'drill';
       host.hand(false);
+      if (keeper.s.start !== 'eggs') keeper.s.start = null; // they have found the cards: Kip has nothing left to show
       drill = createDrill(shared, { ...host, cards, sheet, onAnswer: () => { keeper.touch(); keeper.flush(); }, onEnd: (sum) => { drill = null; onEnd?.(sum); toBase({ view: 'room', sum }); } });
       drill.start();
     }
@@ -168,7 +169,7 @@
   const pictures = [...new Set([...PICTURES, ...parts.kiplingPieces.PICTURES, ...parts.kiplingCloseView.PICTURES, ...parts.kiplingDrill.PICTURES, ...parts.kiplingContest.PICTURES, 'logo/kiplings', 'cabinet/kiplings'])];
   registerGame({ id: 'kiplings', pictures, create });
   /** The genes of those who live in the burrow, or of whoever could: for the cabinet in the hall. */
-  const faces = (n) => (lately || strangers(dice(20), 5).map((k) => k.genes)).slice(0, n);
+  const faces = (n) => (lately?.length ? lately : strangers(dice(20), 5).map((k) => k.genes)).slice(0, n);
   const api = { faces, INK, COLORS };
   parts.kiplingsGame = api;
   if (inNode) module.exports = api;

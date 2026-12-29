@@ -12,8 +12,8 @@ An official addon for [PolyKit](https://github.com/AL-Sayed1/polykit): five pixe
 
 | Study game | What you do |
 | --- | --- |
-| Kiplings | A burrow of small creatures that inherit how they look **and** what they do. Cards you know warm their eggs. In between you toss them, feed them, breed them, send them to the Odd Olympics and furnish six rooms. One of them can live on Kip's desk on Today. |
-| Bounce Back | A pinball roguelike built out of your cards. Know a card and hang a bulb, fire a spark, and light up a city that lost its power. With 16 appliances, 10 tools and three bosses. |
+| Kiplings | A burrow of small creatures that inherit how they look **and** what they do. You hatch the first two yourself, and cards you know warm all the eggs after them. In between you toss them, feed them, breed them, send them to the Odd Olympics and furnish six rooms. One of them can live on Kip's desk on Today. |
+| Bounce Back | A pinball roguelike built out of your cards. Know a card and hang a bulb, fire a spark, and light up a city that lost its power. With 16 appliances, 10 tools, 13 pairs of them that work together, and six bosses. |
 
 Every arcade game has its own title screen, options, music and best scores.
 

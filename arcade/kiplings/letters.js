@@ -9,7 +9,8 @@
   const words = parts.kiplingWords;
   const Life = parts.kiplingLife;
 
-  const LETTERS = 3;
+  const LETTERS = 3; // pins on the board, one letter on each
+  const POST = 10; // answered cards until the post brings a letter for a pin that was cleared; it brings one at a time
   const NEXT = 3; // contests that are known beforehand
   const POSTS = 24;
   const pick = (r, list) => list[Math.floor(r() * list.length)];
@@ -21,7 +22,7 @@
     { id: 'ferry', who: 'Captain Pell', at: 'the river ferry', why: 'It is forty steps from one bank to the other. We need a third passenger.' },
     { id: 'library', who: 'Miss Verso', at: 'the sunken library', why: 'All our readers are fish. They never bring anything back.' },
     { id: 'circus', who: 'The Wobbly Circus', at: 'the big tent', why: 'Our last act retired to grow radishes.' },
-    { id: 'post', who: 'Postmaster Tock', at: 'the hill post office', why: 'The letters are heavy and the hill has not become smaller.' },
+    { id: 'post', who: 'Postie Tock', at: 'the hill post office', why: 'The letters are heavy and the hill has not become smaller.' },
     { id: 'orchard', who: 'Granny Russet', at: 'the plum orchard', why: 'The plums fall faster than I can say good morning to them.' },
     { id: 'station', who: 'Station Eleven', at: 'the last railway stop', why: 'A train comes on Tuesdays. The rest of the week is long.' },
     { id: 'observatory', who: 'Doctor Umbra', at: 'the observatory', why: 'I count the stars and somebody should count me.' },
@@ -82,7 +83,7 @@
       if (i < 150 && wants.length === many - 1 && s.kips.some((k) => [...wants, g].every((o) => shows(k.genes, o)))) continue;
       wants.push({ k: g.k, v: g.v });
     }
-    const busy = new Set(s.letters.map((l) => l.from));
+    const busy = new Set([...s.letters, ...s.gaps.map((o) => o.was)].map((l) => l?.from));
     const free = WRITERS.filter((o) => !busy.has(o.id));
     const from = pick(r, free.length ? free : WRITERS).id;
     const roll = r();
@@ -102,13 +103,15 @@
     const letter = s.letters.find((l) => l.id === letterId);
     const k = s.kips.find((o) => o.id === id);
     if (!letter || !k || !fits(s, k, letter) || !Life.moveOut(s, id, letter.from)) return null;
-    s.letters = s.letters.filter((l) => l !== letter);
+    const at = s.letters.indexOf(letter);
+    s.letters.splice(at, 1);
     const { gift } = letter;
     const got = { ...gift, who: k.name, at: writer(letter.from).at, bitsMore: 6 };
     s.bits += 6 + (gift.bits || 0);
     if (gift.wear) s.closet.push(gift.wear);
     if (gift.guest) got.guest = invite(s, r, letter.from);
     post(s, k, pick(r, FIRST), { first: true });
+    s.letters.splice(at, 0, write(s, r)); // whoever helps gets the next one at once, on the same pin
     fill(s, r);
     return got;
   }
@@ -120,12 +123,48 @@
     for (let i = 0; i < 60; i += 1) { genes = wild(r, { habits: news.length ? [pick(r, news)] : [] }); if (parts.kiplingGenes.special(genes).length) break; }
     return Life.add(s, { name: nameFor(r, Life.names(s)), genes, born: s.day - 5, guest: 1, came: from });
   }
-  function swap(s, letterId, r = Life.dice(s)) { const i = s.letters.findIndex((l) => l.id === letterId); if (i < 0) return false; s.letters.splice(i, 1, write({ ...s, letters: s.letters.filter((l) => l.id !== letterId) }, r)); s.ids += 1; return true; }
+  // ---------------------------------------------------------------- letters that are taken down
+  /** What is on each pin, from left to right: { letter }, or { gap, left } with the cards until the post comes there. */
+  function pins(s) {
+    const rest = [...s.letters];
+    return Array.from({ length: LETTERS }, (_, pin) => {
+      const at = s.gaps.findIndex((o) => o.pin === pin);
+      return at < 0 ? { letter: rest.shift() || null } : { gap: s.gaps[at], left: POST * (at + 1) - s.post };
+    });
+  }
+  const spotOf = (s, pin) => pin - s.gaps.filter((o) => o.pin < pin).length; // where a letter on this pin is in the list
+  /** Takes a letter down. Its pin stays empty until enough cards are answered, and it can be put back until then. */
+  function dismiss(s, letterId) {
+    const pin = pins(s).findIndex((o) => o.letter?.id === letterId);
+    if (pin < 0) return false;
+    const [was] = s.letters.splice(spotOf(s, pin), 1);
+    if (!s.gaps.length) s.post = 0;
+    s.gaps.push({ pin, was });
+    return true;
+  }
+  function putBack(s, pin) {
+    const at = s.gaps.findIndex((o) => o.pin === pin && o.was);
+    if (at < 0) return false;
+    const [{ was }] = s.gaps.splice(at, 1);
+    s.letters.splice(spotOf(s, pin), 0, was);
+    if (!at) s.post = 0; // the post was on its way with that one
+    return true;
+  }
+  /** One card was answered. Gives back the letter the post has brought, if it has. */
+  function postman(s, r = Life.dice(s)) {
+    if (!s.gaps.length || (s.post += 1) < POST) return null;
+    s.post = 0;
+    const letter = write(s, r);
+    const { pin } = s.gaps.shift();
+    s.letters.splice(spotOf(s, pin), 0, letter);
+    return letter;
+  }
   function post(s, k, text, more = {}) { s.posts.unshift({ who: k.id, name: k.name, from: k.place, text: text.replace(/\{at\}/g, writer(k.place).at), day: s.day, read: false, ...more }); s.posts.length = Math.min(POSTS, s.posts.length); }
 
   // ---------------------------------------------------------------- the contests that are next
   function fill(s, r) {
-    while (s.letters.length < LETTERS) s.letters.push(write(s, r));
+    if (s.start === 'eggs') return; // nobody lives here yet
+    while (s.letters.length + s.gaps.length < LETTERS) s.letters.push(write(s, r));
     const { EVENT_IDS, TWISTS } = parts.kiplingOlympics;
     while (s.events.length < NEXT) {
       const free = EVENT_IDS.filter((e) => !s.events.some((o) => o.ev === e) && s.lastEvent !== e);
@@ -136,7 +175,12 @@
   /** After loading: letters and contests that make no sense are replaced. */
   function mend(s, r, isGene) {
     const { EVENTS, TWISTS } = parts.kiplingOlympics;
-    s.letters = s.letters.filter((l) => typeof l?.id === 'string' && Array.isArray(l.wants) && l.wants.length && l.wants.every(isGene) && l.gift).slice(0, LETTERS);
+    const sound = (l) => typeof l?.id === 'string' && Array.isArray(l.wants) && l.wants.length > 0 && l.wants.every(isGene) && Boolean(l.gift);
+    s.letters = s.letters.filter(sound).slice(0, LETTERS);
+    const taken = new Set();
+    s.gaps = s.gaps.filter((o) => Number.isInteger(o?.pin) && o.pin >= 0 && o.pin < LETTERS && !taken.has(o.pin) && taken.add(o.pin)).slice(0, LETTERS - s.letters.length)
+      .map(({ pin, was }) => ({ pin, was: sound(was) ? was : null }));
+    s.post = s.gaps.length ? Math.min(s.post, POST - 1) : 0;
     s.events = s.events.filter((e) => EVENTS[e?.ev] && Number.isFinite(e.seed)).map((e) => ({ ...e, twist: TWISTS[e.ev].find((t) => t.id === e.twist?.id) || TWISTS[e.ev][0] })).slice(0, NEXT);
     s.posts = s.posts.filter((p) => p && typeof p.text === 'string').slice(0, POSTS);
     fill(s, r);
@@ -168,7 +212,7 @@
     if (away.length && r() < 0.6) { const k = pick(r, away); const own = NEWS[pick(r, parts.kiplingGenes.habitsOf(k.genes))].filter((t) => !s.posts.some((p) => p.who === k.id && p.text === t.replace(/\{at\}/g, writer(k.place).at))); if (own.length) post(s, k, pick(r, own)); }
   }
 
-  const api = { LETTERS, NEXT, WRITERS, NEWS, writer, ask, fits, ready, near, write, send, swap, invite, fill, mend, rivals, finish, dawn, around, showing, WEAR };
+  const api = { LETTERS, NEXT, WRITERS, NEWS, writer, ask, fits, ready, near, write, send, pins, dismiss, putBack, postman, POST, invite, fill, mend, rivals, finish, dawn, around, showing, WEAR };
   parts.kiplingLetters = api;
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

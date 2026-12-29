@@ -30,18 +30,20 @@
       if (face === 'hurt') { for (const [a, b] of [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]]) g.px(ex + a, y + b, main); continue; }
       if (face === 'happy') { g.hline(ex, y + 1, 3, main); g.px(ex, y + 2, main); g.px(ex + 2, y + 2, main); continue; }
       if (face === 'squeeze') { g.hline(ex, y + 2, 3, main); continue; }
+      if (face === 'tough') { const inner = ex === x; g.hline(ex + (inner ? -1 : 2), y - 1, 2, main); g.hline(ex + (inner ? 1 : 0), y, 2, main); g.rect(ex, y + 2, 3, 2, main); g.px(ex + (inner ? 2 : 0), y + 2, bright); continue; }
       g.rect(ex, y, 3, 4, main);
       g.px(ex + (face === 'wow' ? 1 : 2), y + (face === 'wow' ? 1 : 0), bright);
     }
     const mx = x + 4 + (wide >> 1);
     if (face === 'wow') g.rect(mx, y + 5, 2, 2, main);
+    else if (face === 'tough') { g.hline(mx - 2, y + 6, 4, main); g.hline(mx + 2, y + 5, 2, main); g.px(mx + 1, y + 7, bright); }
     else if (face === 'hurt') g.hline(mx - 1, y + 5, 4, main);
     else if (face === 'happy') { g.hline(mx - 1, y + 5, 4, main); g.hline(mx, y + 6, 2, main); } else g.hline(mx, y + 5, 2, main);
   }
 
   /**
    * Draws him with his middle at x and his feet on y. o: { look, t, pose: 'stand' | 'run' | 'jump' | 'duck' | 'hurt',
-   * face: 'open' | 'happy' | 'squeeze' | 'wow' | 'hurt', lean (antennas, -1 to 1), light (a rim colour) }.
+   * face: 'open' | 'happy' | 'squeeze' | 'wow' | 'hurt' | 'tough', lean (antennas, -1 to 1), light (a rim colour) }.
    */
   function drawMini(g, x, y, { look = {}, t = 0, pose = 'stand', face = 'open', lean = 0 } = {}) {
     const shell = { ...PAL, ...(SHELLS[look.shell] || SHELLS.terracotta) };

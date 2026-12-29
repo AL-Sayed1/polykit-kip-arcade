@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const rules = require('./load.js')().bounceRules;
 const { sweep, seeded } = require('./bounce-player.js');
 
-const { SPOTS, BESIDE, AROUND, SPARK, BOARD, GADGETS, GADGET_IDS, TOOLS, TOOL_IDS, BOSSES, NEEDS, createShot, createRun, aimPath, worthOf, isFairy, planNight, deckFactor, told } = rules;
+const { SPOTS, BESIDE, AROUND, SPARK, BOARD, GADGETS, GADGET_IDS, TOOLS, TOOL_IDS, PAIRS, PAIR_IDS, BOSSES, AT_MOST, FIRST_BOSSES, FINAL_BOSSES, WALK, KNOWN, CHAINS, NEEDS, createShot, createRun, aimPath, worthOf, isFairy, planNight, deckFactor, told, isThing, isBehind, walkTo } = rules;
 const EMPTY = SPOTS.map(() => 'plain');
 const ANGLE = 0.3;
 
@@ -178,11 +178,33 @@ test('wind pushes sparks to the right; the dead row scores nothing and still rai
   assert.ok(there.length && there.every((e) => e.points === 0) && there.some((e) => e.comboNow > e.combo));
 });
 
-test('a frozen or eaten bulb only wakes up at the first touch', () => {
+test('what a boss has put out only wakes up at the first touch, and works again from then on', () => {
   const { first, touches } = meet('card', { out: [FIRST] });
   assert.deepEqual([first.woke, first.points, first.comboNow], [true, 0, 1]);
   const again = touches.find((e) => e.spot === FIRST && !e.woke);
   if (again) assert.equal(again.base, 10);
+  const kettle = meet('kettle', { out: [FIRST] });
+  assert.deepEqual([kettle.first.woke, kettle.first.comboNow], [true, 1], 'an appliance too');
+  // What works without being touched does not work while it is out.
+  const [next] = BESIDE[FIRST];
+  assert.equal(meet('card', { around: { [next]: 'night' }, out: [next] }).first.base, 10);
+  assert.equal(meet('plain', { around: { [next]: 'string' }, out: [next] }).first.base, 1);
+  const side = SPOTS.findIndex((s) => s.row === 3 && s.x > 240);
+  assert.equal(fly(wall({ [side]: 'mattress' }, { out: [side] })).events.filter((e) => e.type === 'mattress').length, 0);
+  assert.equal(meet('dead', { around: { [side]: 'surge' }, combo: 4 }).first.comboNow, 5);
+  assert.equal(meet('dead', { around: { [side]: 'surge' }, out: [side], combo: 4 }).first.comboNow, 2);
+});
+
+test('a right answer is worth something by itself: the shot starts with it', () => {
+  const run = night();
+  const { did, shot, banked } = turn(run);
+  assert.equal(did.known, Math.round(run.blocks[0].need * KNOWN));
+  assert.ok(shot.known === did.known && banked.gain >= did.known);
+  assert.equal(createShot(wall(), ANGLE, { known: 40 }).score, 40);
+  assert.equal(turn(run, 'missed').did.known, 0);
+  // Of a card that only the player can judge it is the same whatever is said.
+  const own = (verdict) => turn(night(25, { cards: { selfMarked: true } }), verdict).did.known;
+  assert.ok(own('right') > 0 && own('right') === own('missed'));
 });
 
 test('every shot ends, the same one always flies the same way, and the aim line is the way it goes', () => {
@@ -205,59 +227,168 @@ test('every shot ends, the same one always flies the same way, and the aim line 
 });
 
 // ---------------------------------------------------------------- the bosses
-test('a boss hit gives fifteen times the combo, five times that with the hammer, and undoes what it did', () => {
+const alone = (id) => createRun(deck(25), { rng: seeded(8), plan: [{ twist: null, boss: id }, ...Array(4).fill({ twist: null, boss: null })] });
+
+test('a boss hit pays, three times as much with the hammer, and undoes what it did', () => {
   const at = SPOTS[FIRST];
   const loot = SPOTS.findIndex((s) => s.row === 6);
   const boss = { id: 'raccoon', x: at.x, y: at.y, r: 19, spot: FIRST, loot: [{ spot: loot, kind: 'gold' }] };
   const hit = (tools) => fly(wall({}, { boss, tools, out: [3, 4], left: null }));
   const { shot, events } = hit([]);
   const first = events.find((e) => e.type === 'boss');
-  assert.deepEqual([first.base, first.combo, first.comboNow, first.first], [15, 1, 2, true]);
+  assert.deepEqual([first.base, first.combo, first.comboNow, first.first], [25, 1, 2, true]);
   assert.equal(shot.board[loot], 'gold', 'what he stole is back');
   assert.equal(shot.out.size, 0, 'and the lights are on again');
   assert.equal(hit(['hammer']).events.find((e) => e.type === 'boss').base, 75);
-  const done = fly(wall({}, { boss, left: 15 })).events.map((e) => e.type);
+  const done = fly(wall({}, { boss, left: 25 })).events.map((e) => e.type);
   assert.equal(done.filter((t) => t === 'beaten').length, 1);
   assert.ok(!done.slice(done.indexOf('beaten')).includes('boss'), 'it is gone from then on');
 });
 
 test('each boss does its own trick when nothing hits it, more of it when it is angry, and nothing when it was hit', () => {
+  const MARKS = { raccoon: [1, 2], fridge: [2, 3], moon: [2, 3], sheep: [2, 3], kip: [1, 2] };
+  assert.deepEqual([...FIRST_BOSSES, ...FINAL_BOSSES], Object.keys(BOSSES));
   for (const id of Object.keys(BOSSES)) {
     for (const angry of [false, true]) {
-      const run = createRun(deck(25), { rng: seeded(8), plan: [{ twist: null, boss: id }, ...Array(4).fill({ twist: null, boss: null })] });
-      for (const i of [9, 10, 11, 12, 20, 21]) run.board[i] = 'card';
+      const run = alone(id);
+      const had = { 9: 'card', 10: 'card', 11: 'card', 12: 'card', 20: 'card', 21: 'card', 3: 'kettle', 50: 'fan' };
+      for (const [i, kind] of Object.entries(had)) run.board[i] = kind;
+      const before = [...run.board];
       if (angry) run.block.power = run.block.need * 0.6;
       run.arrive();
       const { marked } = run.boss;
-      assert.ok(marked.length >= 1 && marked.every((i) => run.board[i] === 'card'), id);
-      if (id !== 'moth') assert.equal(marked.length, { raccoon: [1, 2], fridge: [2, 3] }[id][angry ? 1 : 0], id);
+      assert.ok(marked.length >= 1 && marked.every((i) => isThing(run.board[i])), id);
+      if (id !== 'moth') assert.equal(marked.length, MARKS[id][angry ? 1 : 0], id);
+      if (FINAL_BOSSES.includes(id)) assert.ok(marked.some((i) => GADGET_IDS.includes(run.board[i])), `${id} is after an appliance`);
+      assert.deepEqual(run.trick().spots, [], 'a turn without a spark costs nothing more');
+      run.boss.shot = true;
+      const { threat } = run;
+      const { power } = run.block;
       const did = run.trick();
-      assert.deepEqual([did.stopped, did.spots.length], [false, marked.length]);
-      for (const i of marked) assert.equal(id === 'raccoon' ? run.board[i] === 'plain' : run.out.has(i), true, id);
-      const { spot } = run.boss;
+      assert.deepEqual([did.stopped, did.spots.length, did.kinds], [false, marked.length, marked.map((i) => before[i])]);
+      for (const i of marked) assert.equal(id === 'moth' ? run.board[i] === 'plain' : BOSSES[id].holds ? run.board[i] === 'plain' && !run.free().includes(i) : run.out.has(i), true, id);
+      // A final one takes light as well: what the meter has said, and never more than there is.
+      assert.deepEqual([did.drain, run.block.power], [threat, power - threat]);
+      assert.equal(threat > 0, angry && FINAL_BOSSES.includes(id), id);
+      const { spot, x } = run.boss;
       run.endTurn();
-      assert.notEqual(run.boss.spot, spot, 'it goes to another place after every turn');
-      run.boss.hit = true;
-      assert.deepEqual([run.trick().stopped, run.trick().spots.length], [true, 0]);
-      // It takes nothing with it when it leaves.
+      assert.ok(id === 'kip' ? run.boss.x !== x : run.boss.spot !== spot, 'it goes to another place after every turn');
+      Object.assign(run.boss, { hit: true, shot: true });
+      assert.deepEqual([run.trick().stopped, run.trick().spots.length, run.trick().drain], [true, 0, 0]);
+      // What a final one took comes back when it leaves. The others leave a mark on the rest of the night.
       run.block.power = run.block.need;
       run.turn = run.block.turns;
-      assert.deepEqual([run.endBlock().boss, run.beaten, run.boss, run.out.size], [id, 1, null, 0]);
-      for (const i of marked) assert.equal(run.board[i], 'card');
+      assert.deepEqual([run.endBlock().boss, run.beaten, run.boss, run.out.size], [id, 1, null, id === 'fridge' ? marked.length : 0]);
+      const gone = ['raccoon', 'moth'].includes(id) ? marked : [];
+      assert.deepEqual(run.board, before.map((kind, i) => (gone.includes(i) ? 'plain' : kind)), id);
     }
   }
 });
 
-test('a night has a boss at the end, a long one another halfway, and weather in between', () => {
+test('a boss never has more of the wall than it may, however often nothing hits it', () => {
+  for (const id of Object.keys(BOSSES)) {
+    const run = alone(id);
+    run.block.turns = 12;
+    for (const i of [8, 9, 10, 11, 12, 20, 21, 27, 28, 33]) run.board[i] = 'card';
+    Object.assign(run.board, { 3: 'kettle', 50: 'fan', 36: 'bell' });
+    run.block.power = run.block.need * 0.6;
+    run.arrive();
+    for (let i = 0; i < 11; i += 1) { run.boss.shot = true; run.trick(); run.block.power = run.block.need * 0.6; run.endTurn(); }
+    const has = run.out.size + run.boss.loot.length + run.boss.eaten;
+    assert.ok(has > 1 && has <= BOSSES[id].most, `${id} has ${has}`);
+  }
+});
+
+test('what a middle boss did lasts: ice comes back after every spark and goes along with what it is on, until the fridge is hit', () => {
+  const run = alone('fridge');
+  Object.assign(run.board, { [FIRST]: 'card', 10: 'card', 50: 'fan' });
+  run.arrive();
+  run.boss.shot = true;
+  const { spots } = run.trick();
+  assert.deepEqual([[...run.frost].sort(), [...run.out].sort()], [[...spots].sort(), [...spots].sort()]);
+  run.turn = run.block.turns;
+  run.endBlock();
+  run.nextBlock();
+  assert.deepEqual([...run.out].sort(), [...spots].sort(), 'the next block starts with it');
+  const again = createRun(deck(25), { saved: JSON.parse(JSON.stringify(run.save())) });
+  assert.deepEqual([[...again.frost], [...again.out]], [[...run.frost], [...run.out]], 'and so does a night that is gone on with');
+  const [from] = spots;
+  const to = run.free()[0];
+  assert.ok(run.move(from, to));
+  assert.deepEqual([run.frost.has(from), run.frost.has(to), run.out.has(from), run.out.has(to)], [false, true, false, true]);
+  const spark = (hits) => run.bank({ score: 1, bestCombo: 1, known: 0, board: [...run.board], out: new Set(), bossHits: hits, paid: false });
+  spark(0);
+  assert.ok(run.out.has(to), 'a spark frees it for as long as it flies');
+  run.block.boss = 'fridge';
+  run.arrive();
+  spark(1);
+  assert.deepEqual([run.frost.size, run.out.size], [0, 0]);
+});
+
+test('no spark beats a boss alone, and a whole fuse buys one more spark against a last one', () => {
+  for (const id of Object.keys(BOSSES)) {
+    const run = alone(id);
+    run.board[FIRST] = 'card';
+    run.arrive();
+    const { need } = run.block;
+    const { gain } = run.bank({ score: need * 9, bestCombo: 9, known: 0, board: [...run.board], out: new Set(), bossHits: 0, paid: false });
+    assert.deepEqual([gain, run.block.power], [need * 9, Math.ceil(need * AT_MOST[BOSSES[id].final ? 'final' : 'first'])], 'the score has all of it');
+    assert.ok(run.block.power < need && run.boss);
+  }
+  const last = createRun(deck(5), { rng: seeded(3), plan: [{ twist: null, boss: 'moon' }] });
+  last.arrive();
+  for (let i = 0; i < 4; i += 1) { last.ask(); last.rate({ verdict: 'right' }); last.place(last.free()[0]); assert.equal(last.endTurn(), false); }
+  last.ask();
+  last.rate({ verdict: 'right' });
+  assert.deepEqual([last.freeSpark(), last.endTurn(), last.fuses, last.block.turns, last.burnt], [false, false, 1, 6, true]);
+  const again = createRun(deck(5), { saved: JSON.parse(JSON.stringify(last.save())) });
+  assert.deepEqual([again.burnt, again.fuses, again.ask(), again.freeSpark(), again.spark.sparks], [true, 1, null, true, 1], 'no card is left: the spark is free');
+  assert.equal(last.ask(), null);
+  assert.ok(last.freeSpark() && last.endTurn(), 'the last fuse buys nothing');
+  assert.deepEqual([last.endBlock().lost, last.fuses, last.won], [true, 0, false]);
+});
+
+test('what is behind a large boss cannot be hit, and nothing can be hung there', () => {
+  for (const id of ['moon', 'sheep']) {
+    const run = alone(id);
+    const { spot, behind } = run.arrive();
+    assert.ok(behind.includes(spot) && behind.every((i) => !run.free().includes(i)));
+    assert.ok(behind.every((i) => isBehind(run.boss, i)));
+  }
+});
+
+test('the moon pulls sparks to her, a dream that is popped raises the combo, and Kip sends sparks back up', () => {
+  const spot = SPOTS.findIndex((s) => s.row === 0 && s.x > 200);
+  const aside = (id) => { const shot = createShot(wall({}, { boss: { id, ...SPOTS[spot], r: 1, spot, loot: [] } }), 0.8); while (!shot.done && !shot.touches && shot.time < 0.4) shot.step(); return shot.sparks[0].x; };
+  assert.ok(aside('moon') > aside('fridge') + 1);
+  const sheep = { id: 'sheep', ...SPOTS[spot], r: 16, half: [12, 4], spot, loot: [] };
+  const { first } = meet('card', { out: [FIRST], boss: sheep });
+  assert.deepEqual([first.woke, first.popped, first.comboNow], [true, true, 2]);
+  // Kip: he is where the clock says, and a spark that lands on his head goes up again.
+  const kip = { id: 'kip', x: 150, y: WALK.y, r: 13, half: [29, 15], spot: null, loot: [], way: 1 };
+  assert.deepEqual([walkTo(kip, 0), walkTo(kip, 1).x], [{ x: 150, way: 1 }, 150 + WALK.speed]);
+  for (let t = 0; t < 20; t += 0.1) { const { x } = walkTo(kip, t); assert.ok(x >= WALK.from && x <= WALK.to); }
+  let [tops, headers] = [0, 0];
+  for (let a = -1.2; a <= 1.2; a += 0.1) {
+    const shot = createShot(wall({}, { boss: kip }), a);
+    while (!shot.done) { const hit = shot.step().some((e) => e.type === 'boss'); if (hit && shot.sparks[0]?.y < WALK.y - 25) { tops += 1; if (shot.sparks[0].vy < -300) headers += 1; } }
+    assert.ok(shot.time < SPARK.life + 1);
+  }
+  assert.ok(tops > 3 && headers >= tops * 0.8, `${headers} of ${tops} go up`);
+});
+
+test('a night has one of the final bosses at the end, a long one another halfway, and weather in between', () => {
+  const met = new Set();
   for (let seed = 1; seed < 60; seed += 1) {
     const five = planNight(5, seeded(seed));
-    assert.equal(five[4].boss, 'moth');
-    assert.ok(['raccoon', 'fridge'].includes(five[2].boss));
+    assert.ok(FINAL_BOSSES.includes(five[4].boss) && FIRST_BOSSES.includes(five[2].boss));
+    met.add(five[4].boss).add(five[2].boss);
     assert.deepEqual(five.map((b) => Boolean(b.twist)), [false, true, false, true, false]);
     assert.notEqual(five[1].twist, five[3].twist);
     const three = planNight(3, seeded(seed));
-    assert.ok(Object.hasOwn(BOSSES, three[2].boss) && !three[0].boss && !three[0].twist);
+    assert.ok(FINAL_BOSSES.includes(three[2].boss) && !three[0].boss && !three[0].twist);
   }
+  assert.equal(met.size, Object.keys(BOSSES).length, 'all of them come by');
   assert.deepEqual(planNight(1, seeded(1)), [{ twist: null, boss: null }]);
 });
 
@@ -351,10 +482,10 @@ test('the tools that work on the whole night: big button, hot streak, double plu
   assert.equal(run.combo, 3);
   run.take('streak');
   for (let i = 0; i < 8; i += 1) { if (run.turn >= run.block.turns) { run.endBlock(); run.nextBlock(); } turn(run); }
-  assert.equal(run.combo, 3 + 5, 'five at most');
+  assert.equal(run.combo, 3 + 5 + 2, 'five at most, and two more because they are a pair');
   run.ask();
   run.rate({ verdict: 'missed' });
-  assert.equal(run.combo, 3, 'a miss ends the row');
+  assert.equal(run.combo, 3 + 2, 'a miss ends the row');
 
   const plug = night();
   plug.take('pair');
@@ -460,13 +591,99 @@ test('a saved night holds no words of a card, only their ids', () => {
 });
 
 // ---------------------------------------------------------------- how hard it is
+test('a pair does something of its own, everything but the spare fuse is in one, and finds lead to them', () => {
+  const inPairs = new Set(PAIR_IDS.flatMap((id) => PAIRS[id].of));
+  assert.deepEqual([...GADGET_IDS, ...TOOL_IDS].filter((id) => !inPairs.has(id)), ['fuse']);
+  assert.ok(PAIR_IDS.every((id) => !GADGETS[id] && !TOOLS[id] && !BOSSES[id]), 'the book tells them apart by their ids');
+  // The same shots with and without the other half of a pair: what only the pair can explain has to happen.
+  const full = (things, tools = []) => { const board = SPOTS.map((_, i) => (i % 3 ? 'card' : 'plain')); things.forEach((id, i) => { board[[18, 26, 34][i]] = id; }); return { board, tools: new Set(tools) }; };
+  const events = (w) => Array.from({ length: 41 }, (_, k) => { const shot = createShot(w, -1 + k * 0.05); const all = []; while (!shot.done) all.push(...shot.step()); return all; }).flat();
+  for (const id of ['breakfast', 'party', 'steam', 'spin', 'till', 'trampoline', 'seams']) {
+    const { of } = PAIRS[id];
+    const [things, tools] = [of.filter((x) => GADGETS[x]), of.filter((x) => TOOLS[x])];
+    const extra = id === 'seams' ? ['dead'] : [];
+    assert.ok(events(full([...things, ...extra], tools)).some((e) => e.pair === id), `${id} does something`);
+    for (const one of of) assert.ok(!events(full([...things.filter((x) => x === one), ...extra], tools.filter((x) => x === one))).some((e) => e.pair), `${one} alone does not`);
+  }
+  assert.equal(worthOf(wall({ 18: 'string', 26: 'plain', 40: 'night' }), 26) - worthOf(wall({ 18: 'string', 26: 'plain' }), 26), 20, 'garden party');
+  // finds
+  let [near, all] = [0, 0];
+  for (let seed = 0; seed < 120; seed += 1) {
+    const run = createRun(Array.from({ length: 25 }, (_, id) => ({ id })), { rng: seeded(seed) });
+    assert.equal(run.partner('coffee'), null);
+    run.take('toaster');
+    run.place(run.free()[0]);
+    assert.deepEqual([run.partner('coffee'), run.partner('toaster'), run.partner('kettle')], [{ id: 'breakfast', other: 'toaster' }, null, null]);
+    all += 1;
+    if (run.offer().some((f) => run.partner(f.id))) near += 1;
+    assert.equal(run.pairs.size, 0);
+    run.take('coffee');
+    run.place(run.free()[0]);
+    assert.deepEqual([...run.pairs], ['breakfast']);
+  }
+  assert.ok(near / all > 0.65 && near / all < 0.95, `often, not always: ${near / all}`);
+});
+
+test('without cards the chain of a spark decides what there is to hang next', () => {
+  const none = Array.from({ length: 25 }, (_, id) => ({ id }));
+  const night = (seed = 3) => { const run = createRun(none, { bare: true, rng: seeded(seed) }); run.ask(); return run; };
+  /** A turn whose spark reached this combo; then the next one is dealt. */
+  const turn = (run, bestCombo) => {
+    const shot = run.fire(0).finish();
+    shot.bestCombo = bestCombo;
+    run.bank(shot);
+    run.endTurn();
+    run.ask();
+    return run.rate({ verdict: 'right' });
+  };
+  const run = night();
+  assert.deepEqual([run.rate({ verdict: 'right' }).peg, run.spark.known], ['card', 0], 'the first one is an ordinary bulb, and nothing is won by itself');
+  run.place(run.free()[0]);
+  const { bulb, gold } = run.chain;
+  assert.deepEqual([bulb, gold], CHAINS[0]);
+  const broken = turn(run, bulb - 1);
+  assert.deepEqual([broken.peg, broken.dead, run.board[broken.spot], broken.sparks], [null, true, 'dead', 1], 'a short chain leaves a broken bulb, and still there is a spark');
+  const mended = turn(run, gold);
+  assert.deepEqual([mended.peg, mended.gold, mended.spot, run.board[broken.spot]], [null, true, broken.spot, 'gold'], 'a long one mends it');
+  const next = turn(run, gold);
+  assert.equal(next.peg, 'gold', 'with none broken there is a gold one to hang');
+  const again = createRun(none, { bare: true, saved: run.save() });
+  const spot = again.free()[0];
+  assert.ok(again.place(spot) && again.board[spot] === 'gold', 'also after the night was left');
+  assert.equal(turn(run, bulb).peg, 'card');
+  assert.ok(run.entries.every((e) => !e.missed), 'no card is asked again at the end');
+  CHAINS.forEach(([a, b], i) => assert.ok(b > a + 2 && (!i || (a >= CHAINS[i - 1][0] && b >= CHAINS[i - 1][1]))));
+  for (let seed = 0; seed < 30; seed += 1) {
+    const five = planNight(5, seeded(seed), true).map((b) => b.boss);
+    assert.ok(!five[0] && FIRST_BOSSES.includes(five[1]) && !five[2] && FIRST_BOSSES.includes(five[3]) && five[1] !== five[3] && FINAL_BOSSES.includes(five[4]), five.join(' '));
+    const three = planNight(3, seeded(seed), true).map((b) => b.boss);
+    assert.ok(!three[0] && FIRST_BOSSES.includes(three[1]) && FINAL_BOSSES.includes(three[2]), three.join(' '));
+  }
+});
+
 test('knowing the cards decides most, then placing and aiming; nothing is won by missing on purpose', { timeout: 300000 }, async () => {
-  const names = ['ordinary', 'random aim', 'random placing', 'both random', 'missing on purpose', 'knows 60%', 'knows 90%', 'self-marked, honest', 'self-marked, claims all', 'self-marked, false misses', 'calm', 'wild', 'short', '12 cards'];
+  const names = ['all right', 'all right, wild', 'all right, both random', 'all right, all new, wild', '9 in 10 right', 'half right', '1 in 3 right', 'last boss moon', 'last boss sheep', 'last boss kip', 'ordinary', 'random aim', 'random placing', 'both random', 'missing on purpose', 'knows 60%', 'knows 90%', 'self-marked, honest', 'self-marked, claims all', 'self-marked, false misses', 'calm', 'wild', 'short', '12 cards', 'no cards', 'no cards, both random', 'no cards, calm', 'no cards, wild'];
   const got = await sweep(names, 300);
   const win = Object.fromEntries(names.map((n) => [n, Math.round(got[n].win * 100)]));
   const say = JSON.stringify(win);
-  assert.ok(win.ordinary >= 68 && win.ordinary <= 86, say);
-  for (const poor of ['random aim', 'random placing', 'missing on purpose']) assert.ok(win[poor] <= win.ordinary - 20, `${poor}: ${say}`);
+  // Whoever knows the cards wins; whoever knows few of them has to be lucky. But a right answer is not the whole of it.
+  for (const n of ['all right', 'all right, wild', '9 in 10 right']) assert.ok(win[n] >= 93, `${n}: ${say}`);
+  assert.ok(win['all right, both random'] >= 68 && win['all right, both random'] <= 88, say);
+  assert.ok(win['half right'] <= win['9 in 10 right'] - 25 && win['1 in 3 right'] <= win['half right'] - 15, say);
+  assert.ok(win.ordinary >= 55 && win.ordinary <= 73, say);
+  const finals = ['moon', 'sheep', 'kip'].map((id) => win[`last boss ${id}`]);
+  assert.ok(Math.max(...finals) - Math.min(...finals) <= 14, `none of the last three is much harder than another: ${say}`);
+  // One spark is not enough for a late block.
+  const single = got.ordinary.single.map((v) => Math.round(v * 100));
+  assert.ok(single[3] <= 28 && single[2] === 0 && single[4] === 0, `cleared by one shot: ${single}`);
+  // A night ends with a wall full of things, and some of them belong together.
+  assert.ok(got.ordinary.items >= 7 && got.ordinary.pairs >= 2.5, `${got.ordinary.items} finds, ${got.ordinary.pairs} pairs`);
+  const first = ['ordinary', 'all right', 'all right, all new, wild'].map((n) => Math.round(got[n].first * 100));
+  assert.ok(Math.max(...first) <= 15, `the first spark of a night lights no block: ${first}`);
+  // Without cards only the wall and the aim are left, and they decide it.
+  assert.ok(win['no cards'] >= 52 && win['no cards'] <= 80 && win['no cards, both random'] <= 10, say);
+  assert.ok(win['no cards, wild'] < win['no cards'] && win['no cards'] < win['no cards, calm'], say);
+  for (const poor of ['random aim', 'random placing', 'missing on purpose']) assert.ok(win[poor] <= win.ordinary - 14, `${poor}: ${say}`);
   assert.ok(win['both random'] < win['random aim'] && win['both random'] < win['random placing'], say);
   assert.ok(win['knows 60%'] < win.ordinary && win.ordinary < win['knows 90%'], say);
   assert.ok(win.wild < win.ordinary && win.ordinary < win.calm, say);

@@ -15,7 +15,7 @@ const MOST = 6 * 1024 * 1024;
 function kiplings(api) {
   let holder = null;
   let kept = false;
-  const isBurrow = (o) => Boolean(o && typeof o === 'object' && Array.isArray(o.kips) && o.kips.length);
+  const isBurrow = (o) => Boolean(o && typeof o === 'object' && Array.isArray(o.kips) && (o.kips.length || o.eggs?.length)); // a new one has two eggs and nobody else
   const read = () => { const now = api.data.readJson(FILE, null); if (isBurrow(now)) return now; const old = api.data.readJson(BEFORE, null); return isBurrow(old) ? old : null; };
   const names = (win) => (win && !win.isDestroyed?.() ? [win] : []);
 

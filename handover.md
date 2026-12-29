@@ -8,7 +8,7 @@ Five pixel-art arcade games for Pomodoro breaks: **Planet Jam**, **Overdue**, **
 
 - A finished (not skipped) Pomodoro focus session offers **Play Break Game**. Kip draws a game from the ones he has unlocked, and the game gives Kip XP when it ends. The drawn game stays the same for the whole break.
 - The arcade opens over the whole window, full screen by default. A break game starts with a dive into Kip's screen.
-- **The break games open only on an earned Pomodoro break**, or from the cheat code `iddqd` typed in full in Spotlight (free play with every game at any Kip level, no XP; Help and README do not mention it, and the addon's page in the store hints at it). There is no Spotlight entry for `arcade` or a game's name, no keyboard shortcut and no page. The owner wants it kept that way: do not add other ways in.
+- **The break games open only on an earned Pomodoro break**, or from the cheat code `iddqd` typed in full in Spotlight (free play with every game at any Kip level, no XP, and a Bounce Back night without cards; Help and README do not mention it, and the addon's page in the store hints at it). There is no Spotlight entry for `arcade` or a game's name, no keyboard shortcut and no page. The owner wants it kept that way: do not add other ways in.
 - **The study games open from the Study Hub**, by **Study Games** in its ribbon or **Play with These Cards** in a deck's menu, and never in a break. The free-play hall has a board that leads to them, and the study hall one back, only for whoever came that way (`onStudyGames` and `onBreakGames` in `app/app.js`; the owner asked for it).
 - Lo-Fi Beat Tapper joins the breaks at Kip level 4 and the Signal puzzle at level 7. Three cabinet frames open at levels 10, 15 and 18 and are chosen in Kip's wardrobe.
 - There is no sidebar page and no Settings row.
@@ -57,11 +57,11 @@ Each is modelled on a game people already love, moved to Kip's world. The rules 
 
 ## Bounce Back
 
-A pinball roguelike. One turn: a question, a bulb to hang when it was known, a spark to aim and watch. Five turns make a block, which needs an amount of power; five blocks make a night (three a short one). Two fuses, so one block may stay dark. After a block one of three finds; bosses at the end of a night and halfway through a long one.
+A pinball roguelike. One turn: a question, a bulb to hang when it was known, a spark to aim and watch. Five turns make a block, which needs an amount of power; five blocks make a night (three a short one). Two fuses, so one block may stay dark. After a block one of three finds; one of the first bosses halfway through a long night, one of the last bosses at the end of every night.
 
 Ideas borrowed, never art, names, music or words: Peggle's aim line and its slow last hit, Peglin's and Ballionaire's boards that the player builds, Balatro's points times combo, rising targets and choice after every round.
 
-**What the owner decided:** it is for fun and says so; reviews are not saved unless the player turns them on; nobody is asked to rate what can be marked; the question card is pixel art over a darkened board; an addon's question type needs to know nothing about the arcade; two music layers with the same notes, quiet for questions.
+**What the owner decided:** it is for fun and says so; reviews are not saved unless the player turns them on; nobody is asked to rate what can be marked; the question card is pixel art over a darkened board; an addon's question type needs to know nothing about the arcade; two music layers with the same notes, quiet for questions; bosses must not stress anybody who is studying; whoever knows the cards wins; How to Play gives away nothing the player has not met.
 
 | File | What it does |
 | --- | --- |
@@ -69,6 +69,7 @@ Ideas borrowed, never art, names, music or words: Peggle's aim line and its slow
 | `arcade/games/bounceBack.js` | The game: takes a night from step to step and keeps the clock of everything that is not a rule. |
 | `arcade/study/{bounceView,bounceScenes,bounceTitle,skyline,cityLights}.js` | What is painted: the board, what lies over it, the title, the city and its windows. |
 | `arcade/study/{bounceSound,bounceLines}.js` | Effects and the three music layers; what Kip says and the tips of a first night. |
+| `arcade/study/bossFace.js` | Kip's faces as the last boss: `tough` and those for being hit, taking something and so on, drawn on his glass in place of his own. |
 | `arcade/study/{desk,deskScenes}.js` | The controller (`createStudyController`) and its menus: the study hall, the blackboard where decks are ticked, How to Play, options, pause, results. |
 | `arcade/study/feed.js` | From PolyKit's queue to the cards of a night: their order, the few facts the rules use, what an answer's score means. `HEAVY` is the only place that names question types. |
 | `arcade/study/sheet.js` | The panel over the canvas: an ordinary page element with real text. Also the look-again list. |
@@ -88,7 +89,19 @@ Ideas borrowed, never art, names, music or words: Peggle's aim line and its slow
 
 **Honest marking.** Cards the player marks themselves (flashcards, essays) give the bulb and the spark either way, and a miss only brings the card back. So there is nothing to gain by claiming to have known one. The start screen warns about them and about cards without an answer, and offers to leave them out.
 
-**Difficulty.** `NEEDS` are the targets of an ordinary mix; `deckFactor` moves them with the share of self-marked, new and long cards and is never shown. `node test/bounce-player.js 200 ordinary` plays a night 200 times with a stand-in player who aims by the first 0.9 seconds and misses by up to about 3 degrees. Wins with 200 nights each (one figure is good to about 6 points): ordinary mix at 75% recall 80%, random aiming 53%, random placing 39%, both random 20%, knowing 60% of the cards 67%, knowing 90% 88%, calm 90%, wild 64%. `test/bounce.test.js` holds these apart. After changing an appliance, a tool or a boss, run it and move `NEEDS`, not the rules.
+**Bosses.** Six, all rows in `BOSSES`: the raccoon, the fridge and the moth first, and the three with `final` at the end of a night (the Jealous Moon, Sheep 999,999 and Kip). All keep these rules: a mark shows what they are after, bulbs and appliances alike; a hit stops that; `most` limits how much of the wall one can have; and one spark brings at most `AT_MOST` of the target, so no boss falls to one lucky shot. A boss only acts in a turn in which a spark was fired and missed it: a missed card costs nothing more here than elsewhere, because bosses must not punish anybody for learning.
+
+The owner wants them to matter to the night. **The first three leave a mark that lasts:** what the moth eats is gone, what the raccoon still holds when he leaves goes with him (a hit makes him drop it all), and what the fridge froze (`run.frost`) freezes again after every spark for the rest of the night, unless a spark hits the fridge. **The last three want the light:** a turn without a hit costs `DRAIN` of the target for each thing they hold, which the meter shows before the shot (`run.threat`); what they hold comes back when they go. A last block that stays dark loses the night, but each whole fuse beyond the last one buys one more spark first (`run.burnt`), with a missed card when one is waiting and else for free (`freeSpark`).
+
+Each last one also helps the player (`gift`). When Kip is the boss, the Kip who stands beside the wall is the same one: he takes his place under it, and `actor.play(part)` gives the actor another role, with its own faces (`AS_BOSS`, `bossFace.js`). He acts tough until he is beaten, and only then melts. His pictures here are his shape, his badge and his arrival (`.art/bounceFinals.px.js`), where he is still tired and nearly out of battery: the owner likes that one better than a tough one; on the wall he is drawn by `miniKip.js`.
+
+**Finds.** One after the second card of a night (`run.midway`; a short night has a second one in its second block) and two after every block (`FINDS`), so a full night ends with about nine. `PAIRS` are two things that do something of their own together, wherever they hang; everything but the spare fuse is in one (a test checks it). `offer()` brings the other half of a pair more often than chance, the pick screen names what a find goes with, and `onward()` announces a pair once. A shot's event carries `pair` when a pair caused it, which is where the word over the spot comes from.
+
+**Nothing is given away.** `met` in `desk.js` (`bounceMet`) knows which bosses, appliances, tools and pairs have turned up. How to Play shows a dark shape or a question mark for the others, and so do the meter's houses and the pick screen for a boss who is still to come tonight. A new appliance or boss needs nothing for this, but anything new that shows a boss early has to ask `met` first.
+
+**A night without cards.** Whoever came through the free-play hall finds a fourth choice under **Cards** on the blackboard, **No Cards**: a spark every turn, no questions. It holds for one night and is never saved as a preference; the board then has the choice from before. It keeps no best score. In the rules it is `createRun(cards, { bare: true })` with `BARE` as its factor. There is nothing to know, so the sparks decide: the combo of one spark earns the next thing to hang (`CHAINS`, `run.earned`), a gold bulb, an ordinary one or, for a short chain, a broken one; a long chain mends a broken bulb first. Two of the first bosses come instead of one. Help, README and release notes do not mention it, as with the cheat code.
+
+**Difficulty.** `NEEDS` are the targets of an ordinary mix; `deckFactor` moves them with the share of self-marked, new and long cards and is never shown. A right answer brings `KNOWN` of the target by itself. `node test/bounce-player.js 200 ordinary` plays a night 200 times with a stand-in player who aims by the first 0.9 seconds and misses by up to about 3 degrees. Wins with 300 nights each (one figure is good to about 6 points): all answers right 99%, the same with random aim and placing 84%, 9 in 10 right 95%, 3 in 4 75%, half 44%, 1 in 3 21%. The ordinary mix (75% of the known cards and 40% of the new ones right) 66%, both random 14%; calm 81%, wild 51%, a short night 63%; the three last bosses within 5 points of each other. Without cards 59% for whoever aims well and 3% for whoever does not. The owner wants it this way: whoever knows the cards very likely wins, but carelessness costs something, the first spark lights no block, a late block rarely falls to one spark, and a night without cards is won by skill. `test/bounce.test.js` holds these apart. After changing an appliance, a tool, a pair or a boss, run it and move `NEEDS` (or `BARE` and `CHAINS`), not the rules.
 
 **Music.** `music/bounce_{base,power,boss}.ogg` have the same length and start in the same moment; only their loudness and a filter change (`audio.layers`, `MIXES` in `bounceSound.js`). The combo climbs D F G A C, the notes the chords leave free. Render again with `python .music/bounce.py <work folder> [bounce|bounce_boss]`.
 
@@ -118,6 +131,7 @@ What is seen and heard:
 | --- | --- |
 | `arcade/games/kiplings.js` | Goes between base, drill and contest, and says when another window has them. |
 | `arcade/kiplings/keeper.js` | Holds the save, runs all rooms, plays a little of an absence forward, writes the file a moment after each change. |
+| `arcade/kiplings/welcome.js` | The introduction: Kip in the corner, his lines and buttons, the arrow (below). |
 | `arcade/kiplings/base.js` | The dial with its five places, the hand, notes, what each button does (`c`, which views and panels get). |
 | `arcade/kiplings/{views,panels,closeView,pieces}.js` | Meadow, Home, one of them, Genes; the board, the shop, an egg, a meal, names, photos, letters. |
 | `arcade/kiplings/{drill,contest}.js` | The shelf over the question; the meadow of the Odd Olympics. |
@@ -125,6 +139,10 @@ What is seen and heard:
 | `arcade/kiplings/{roomView,roomShow,roomSound,touch}.js` | The painted room and its light; the bursts for each event; voices, noises and the music layers; mouse and keys to what the hand does. |
 | `arcade/kiplings/parts.js` | Built from `.art/kiplingParts.px.js` (`node .art/build.js parts <claude-pxl folder>`). Rows of keys and no pictures, because their colours come from genes. |
 | `arcade/kiplings/onDesk.js`, `app/kipsRoom.js` | A Kipling as a picture for Kip's room (below). |
+
+**The first afternoon.** A new burrow has two eggs (`first: true`) and nobody in it. The player chooses a habit for each and taps it open, without a card. Then `Life.settle` makes both of them grown, so that there is a pair at once, and the next egg is theirs and half warm. `s.start` in the save says how far the introduction is: `eggs`, `play`, `next`, `cards`, or null when it is over; `welcome.js` only shows it. The Drill button and C work all the time, and every step after the eggs has a button to skip the rest. The panel **How to Get More** (`more` in `panels.js`) opens once by itself, after the first Kipling born at home (`s.seen.more`), and from the pause menu. A save from before 2.2.0 has no `start` and is left as it is. Tests that need a lively nest use `livedIn` (`test/load.js`), and `openWindow({ burrow: false })` is a player who has never been there.
+
+**Letters on the board.** The X takes one down (`dismiss`), which leaves its pin empty (`s.gaps`), and until the post comes it can be put back (`putBack`). The post (`postman`) counts answered cards, right or wrong, and brings one letter after `POST` of them, for the pin that was emptied first. So another request costs some cards, never bits or a wait by the clock. Sending somebody still brings a new letter at once.
 
 **A new habit or thing** is one row in `HABITS` or `KINDS`, an act if there is none that fits, and a sound for every new event (a test asks for it). Then `node .dev/kiplingsWatch.js [rooms] [minutes] [seed] [room]`: it runs rooms without a screen and says how the time is spent, what set off what, and who got stuck.
 
@@ -222,6 +240,7 @@ Only through the public addon API. The members it relies on, from PolyKit 3.1.0 
 | `bouncePrefs` | `{ strength, length, cards, reviews }` of Bounce Back. |
 | `bounceRun` | The open night, saved after every step: ids and numbers only, never the words of a card. Gone when the night ends. |
 | `bounceTips` | The tips of a first night that have been seen. |
+| `bounceMet` | The bosses, appliances and tools that have turned up in a night, for How to Play. |
 | `bounceAsked` | When each card was last asked here, so that a whole deck comes by in a few nights. At most 3,000 cards and 60 days. |
 | `kiplingsPrefs` | `{ cards, many, reviews }` of the Kiplings' drill. |
 | `carriedOver` | True once the old full-screen choice has been looked for. |

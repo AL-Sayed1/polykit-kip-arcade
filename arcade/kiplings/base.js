@@ -17,6 +17,7 @@
   const Life = parts.kiplingLife;
   const words = parts.kiplingWords;
   const Panels = parts.kiplingPanels;
+  const { createWelcome } = parts.kiplingWelcome;
 
   const NAMES = { meadow: 'Meadow', home: 'Home', room: 'Room', close: 'Kipling', genes: 'Genes' };
   const LOGO_MS = 3400;
@@ -30,7 +31,7 @@
 
   /**
    * shared: { screen, arcade, keeper, view, sound, fx, figures, show, spec, find }. host: { setItems(list, focus), hand(on),
-   * drill(), contest(kipId), openCard(page), toKip(id or null), canVisit }.
+   * drill(), contest(kipId), openCard(page), toKip(id or null), canVisit, actor: Kip, who shows a new player around }.
    */
   function createBase(shared, host) {
     const { screen, arcade, keeper, view, sound, fx, show } = shared;
@@ -179,6 +180,7 @@
         return touch ? touch.key(type, code, e) : false;
       },
     };
+    const welcome = createWelcome(c, { actor: host.actor, drill: () => host.drill(), fx });
     const views = { room: roomView, home: homeView(c), close: closeView(c), genes: genesView(c), meadow: meadowView(c) };
     const now = () => ({ ...DEFAULTS, ...views[name] });
     /** What the mouse is here: a hand painted in one of its poses, 'point' where a click does something, or null for the arrow. */
@@ -208,6 +210,7 @@
 
     // ---------------------------------------------------------------- the dial
     function go(to, { room: other = null, ...opts } = {}) {
+      if (welcome.empty && to !== 'room') return;
       const was = STOPS.indexOf(name);
       const same = to === name && (!other || other === room);
       if (panelOf) shut({ quiet: true });
@@ -245,7 +248,8 @@
     }
 
     // ---------------------------------------------------------------- the buttons
-    const HUD = () => [
+    const HUD = () => (welcome.empty ? ALL_HUD().slice(0, 1) : ALL_HUD());
+    const ALL_HUD = () => [
       { id: 'btn-arcade-drill', label: 'Drill: play with your cards', at: () => ({ x: 6, y: 5, w: 92, h: 22 }), onClick: () => { arcade.select(); host.drill(); }, paint: drawDrill },
       ...STOPS.map((id, i) => ({ id: `btn-arcade-dial-${id}`, label: `${NAMES[id]}${id === name ? ', shown now' : ''}`, at: () => ({ x: dialAt().x + 5 + i * 25, y: 3, w: 24, h: 25 }), onClick: () => go(id), paint: () => {} })),
       { id: 'btn-arcade-board', label: 'Notice board', at: (s) => ({ x: s.W - 68, y: 5, w: 20, h: 19 }), onClick: () => { arcade.select(); open('board'); }, paint: (g, b, hot) => { plank(g, b, hot, { text: '' }); icon(g, 'board', b.x + 3, b.y + 3); if (news()) { g.circ(b.x + 18, b.y + 2, 3, INK.edge); g.circ(b.x + 18, b.y + 2, 2, '#ff8a70'); } } },
@@ -256,7 +260,7 @@
     const news = () => { const { s } = keeper; return s.ticket > 0 || s.posts.some((p) => !p.read) || s.letters.some((l) => parts.kiplingLetters.ready(s, l).length > 0); };
     function refresh(focus = null) {
       const dim = Boolean(panelOf);
-      const list = dim ? [] : [...HUD(), ...eggSign(), ...now().buttons()];
+      const list = dim ? [] : [...HUD(), ...eggSign(), ...now().buttons(), ...(name === 'room' ? welcome.items() : [])];
       if (dim) {
         place(panelOf.it.w, panelOf.it.h);
         const sheet = [];
@@ -270,7 +274,7 @@
       items = host.items();
     }
     /** An egg that can be opened has its own sign, whatever view is shown. */
-    const eggSign = () => { const { s } = keeper; return s.eggs.length ? [{ id: 'btn-arcade-egg-ready', label: s.eggs.length > 1 ? `${s.eggs.length} Eggs Are Ready` : 'An Egg Is Ready', at: () => ({ x: 6, y: 30, w: 122, h: 19 }), onClick: () => { arcade.select(); open('egg', { id: s.eggs[0].id }); }, paint: (g, b, hot) => plank(g, b, hot, { image: 'egg', glad: true }) }] : []; };
+    const eggSign = () => { const { s } = keeper; return s.eggs.length && !welcome.empty ? [{ id: 'btn-arcade-egg-ready', label: s.eggs.length > 1 ? `${s.eggs.length} Eggs Are Ready` : 'An Egg Is Ready', at: () => ({ x: 6, y: 30, w: 122, h: 19 }), onClick: () => { arcade.select(); open('egg', { id: s.eggs[0].id }); }, paint: (g, b, hot) => plank(g, b, hot, { image: 'egg', glad: true }) }] : []; };
     function closePanel() { const { then } = panelOf.opts; shut(); then?.(); }
 
     // ---------------------------------------------------------------- painting
@@ -283,6 +287,8 @@
     }
     function drawHud(g) {
       const { s } = keeper;
+      if (screen.hot === 'btn-arcade-drill') tip(g, 66, 30, welcome.empty ? 'Your cards. The eggs can wait' : s.warmth ? `${Math.max(1, Life.WARM - s.warmth)} more cards and the egg is warm` : 'Your cards warm the next egg', true);
+      if (welcome.empty) return; // one thing after the other
       let x = 103;
       const purse = [['bit', s.bits], ['thread', s.threads], ['spark', s.sparks]];
       well(g, x - 3, 6, purse.reduce((w, [, n]) => w + 19 + Math.max(7, width(String(n))), 2), 18);
@@ -303,7 +309,6 @@
         if (hot && !panelOf) tip(g, d.x + 17 + i * 25, 30, `${i + 1} ${NAMES[id]}`);
       });
       for (const [id, text] of [['btn-arcade-board', 'Notice board'], ['btn-arcade-shop', 'Shop']]) if (screen.hot === id) { const b = screen.button(id); if (b) tip(g, b.x + b.w / 2, 27, text); }
-      if (screen.hot === 'btn-arcade-drill') tip(g, 66, 30, s.warmth ? `${Life.WARM - s.warmth} more cards and the egg is warm` : 'Your cards warm the next egg', true);
     }
     function tip(g, x, y, text, left = false) { const w = width(text, 's') + 8; const px = clamp(Math.round(left ? x - 60 : x - w / 2), 4, screen.W - w - 4); g.rr(px, y, w, 11, 2, INK.edge); draw(g, px + 4, y + 3, text, { size: 's', color: INK.hot }); }
     function drawNote(g, dt) {
@@ -326,23 +331,23 @@
     function paintItems(g) { for (const it of items) if (it.paint && it.w) it.paint(g, it, screen.hot === it.id && !it.disabled); }
 
     return {
-      /** Opens the base. away: seconds that went by unseen; first: whether this burrow is new. */
-      enter({ away = 0, first = false, view: to = 'room' } = {}) {
+      /** Opens the base. away: seconds that went by unseen. */
+      enter({ away = 0, view: to = 'room' } = {}) {
         name = to; panelOf = null;
         if (!keeper.s.rooms[room]) room = 'nest';
         stars = STAR_S * 0.4;
-        c.who = c.who && c.find(c.who) ? c.who : keeper.s.kips[0].id;
+        c.who = c.who && c.find(c.who) ? c.who : keeper.s.kips[0]?.id || null;
         now().enter?.({});
+        welcome.enter();
         refresh(null);
-        if (first) { c.note('These five live here. Play with them for as long as you like.', 'heart'); c.note('Drill: your own cards warm the next egg.', 'cards'); }
         wasAway = away;
         if (away > 1) wait = { go: keeper.away(away) };
       },
-      leave() { now().leave?.(); panelOf = null; screen.pointer.inside = false; },
+      leave() { now().leave?.(); welcome.leave(); panelOf = null; screen.pointer.inside = false; },
       go, open, shut, refresh, note: c.note,
       get view() { return name; }, get room() { return room; }, get panel() { return panelOf?.id || null; }, get c() { return c; },
       get hint() { return now().hint; },
-      get touch() { return touch; },
+      get touch() { return touch; }, get welcome() { return welcome; },
       update(dt) {
         for (const fn of later.splice(0)) fn();
         if (paused) { sound.follow(keeper.world(room), { menu: true }); return; }
@@ -363,7 +368,11 @@
             for (const e of events) show.happened(e, e.x + c.ox, e.y + c.oy);
             show.step(w, dt, c.ox, c.oy);
             grand(w, dt);
+            for (const e of events) if (e.type === 'egg' && !panelOf) touched(e.egg);
           }
+          welcome.update(dt, name === 'room' && !panelOf);
+          // the first one that came of their own cards: now it is worth knowing what else there is
+          if (name === 'room' && !panelOf && !welcome.on && !keeper.s.seen.more && keeper.s.kips.some((k) => k.gen > 0)) { keeper.s.seen.more = true; keeper.touch(); open('more'); }
         }
         fx.update(dt * 1000);
         sound.follow(w, { menu: Boolean(panelOf) });
@@ -371,6 +380,7 @@
       draw(g, dt) {
         now().draw(g, paused ? 0 : dt);
         if (name !== 'room' || panelOf) { if (!panelOf) fx.draw(g, screen.W, screen.H); }
+        if (name === 'room' && !paused) welcome.draw(g, !panelOf);
         const logo = pic('logo/kiplings');
         if (logo && age < LOGO_MS && name === 'room' && !panelOf && !paused) {
           const into = clamp(age / 420, 0, 1); const out = clamp((age - (LOGO_MS - 380)) / 380, 0, 1);
@@ -403,7 +413,7 @@
         if (panelOf) { panelOf.it.pointer?.(type, x - c.frame.x, y - c.frame.y); return; }
         views[name].pointer?.(type, x, y, e);
       },
-      wheel(by) { if (paused || panelOf || wait) return false; return turn(by); },
+      wheel(by) { if (paused || panelOf || wait || welcome.empty) return false; return turn(by); },
       key(type, code, e) {
         if (paused) return false;
         const down = type === 'down' && !e.repeat;
@@ -413,7 +423,8 @@
           if (down && (code === 'Enter' || code === 'NumpadEnter') && panelOf.it.done && root.document.activeElement?.classList?.contains('kip-arcade-field')) { panelOf.it.done(); return true; }
           return false;
         }
-        if (down && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (down && ['Enter', 'NumpadEnter'].includes(code) && name === 'room' && (welcome.empty || !(touch?.keys && keeper.world(room).hand.over)) && welcome.press()) return true;
+        if (down && !e.ctrlKey && !e.metaKey && !e.altKey && !welcome.empty) {
           const n = Number(/^(?:Digit|Numpad)([1-5])$/.exec(code)?.[1]);
           if (n) { go(STOPS[n - 1]); return true; }
           if (code === 'PageUp' || code === 'PageDown') { turn(code === 'PageUp' ? -1 : 1); return true; }
@@ -430,6 +441,13 @@
       suits: () => keeper.s.events.map((e) => [EVENTS[e.ev].name, keeper.s.kips.filter((k) => suits(k.genes, e.ev, e.twist) > 0).map((k) => k.name)]),
     };
 
+    /** An egg in the straw was tapped: it opens, or it says what it still needs. */
+    function touched(id) {
+      const { s } = keeper;
+      if (s.eggs.some((e) => e.id === id)) { open('egg', { id }); return; }
+      const n = Math.max(1, Life.WARM - s.warmth);
+      c.note(`${n} more ${n === 1 ? 'card' : 'cards'} you know, and it can be opened.`, 'egg');
+    }
     /** For every hard card that was won a star comes down in the room, and whoever is there makes of it what it will. */
     function grand(w, dt) {
       if (!(keeper.s.grand > 0) || (stars -= dt) > 0) return;

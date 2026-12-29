@@ -21,6 +21,12 @@
   const MORE = 'btn-arcade-panel-more';
   const plain = (o) => (g, it, hot) => plank(g, it, hot, o);
   const tabs = (at, list, now, go, wide = 64) => list.map(([id, label], i) => ({ id: `btn-arcade-tab-${id}`, label, at: at(9 + i * (wide + 2), 8, wide, 15), onClick: () => go(id), data: { on: String(id === now) }, paint: plain({ size: 's', glad: id === now }) }));
+  /** The cross on a letter: a mark of the pen, red under the hand. */
+  function cross(g, it, hot) {
+    const [x, y] = [it.x + 3, it.y + 3];
+    if (hot) g.rr(it.x, it.y, it.w, it.h, 2, '#e2c48e');
+    for (let i = 0; i < 7; i += 1) for (const at of [i, 6 - i]) g.rect(x + at - (at > 3 ? 1 : 0), y + i, 2, 1, hot ? '#b8402f' : PALE);
+  }
   /** Before and next, for whatever has more than fits. */
   const pager = (at, page, pages, go, y) => (pages < 2 ? [] : [[-1, 'before', 'Before', 9], [1, 'more', 'More', 285]].map(([by, id, label, x]) => ({ id: by > 0 ? MORE : 'btn-arcade-panel-before', label, at: at(x, y, 46, 15), onClick: () => go((page + by + pages) % pages, by > 0 ? MORE : 'btn-arcade-panel-before'), paint: plain({ size: 's' }), key: id })));
 
@@ -31,27 +37,37 @@
     const turn = (p, focus) => c.open('board', { tab, page: p }, focus);
     const grown = () => s.kips.filter((k) => Life.canPair(s, k));
     const base = { w: 340, h: 204, title: '', name: 'Notice board' };
-    const mail = { ...base, h: 214 };
     const top = (at) => tabs(at, [['letters', 'Letters'], ['contests', 'Contests'], ['photos', 'Photos'], ['posts', 'Postcards']], tab, go);
     if (tab === 'letters') {
       const X = (i) => 10 + i * 108;
+      const pins = Letters.pins(s);
+      const after = (did, focus) => { if (!did) return; c.keeper.touch(); c.audio.click(); c.open('board', { tab }, focus); };
       return {
-        ...mail,
-        items: (at) => [...top(at), ...s.letters.flatMap((l, i) => {
+        ...base,
+        items: (at) => [...top(at), ...pins.flatMap(({ letter: l, gap }, i) => {
+          if (gap) return gap.was ? [{ id: `btn-arcade-letter-back-${i}`, label: 'Put It Back', at: at(X(i), 173, 104, 17), onClick: () => after(Letters.putBack(s, i), `btn-arcade-letter-away-${i}`), paint: plain({ size: 's' }) }] : [];
+          if (!l) return [];
           const who = Letters.ready(s, l);
           const stays = !who.length && s.kips.some((k) => Letters.fits(s, k, l)); // it would fit, but two grown ones always stay
           return [
             { id: `btn-arcade-letter-${i}`, label: who.length === 1 ? `Send ${who[0].name}` : who.length ? 'Send Somebody' : stays ? 'Two Must Stay' : 'Nobody Fits Yet', disabled: !who.length, at: at(X(i), 173, 104, 17), onClick: () => (who.length > 1 ? c.open('choose', { title: `Who goes to ${Letters.writer(l.from).at}?`, list: who, pick: (id) => c.sendOff(l.id, id), back: ['board', { tab }] }) : c.sendOff(l.id, who[0].id)), paint: plain({ glad: who.length > 0, image: who.length ? 'letter' : null }) },
-            { id: `btn-arcade-letter-swap-${i}`, label: 'Swap This Letter', at: at(X(i), 192, 104, 14), onClick: () => { Letters.swap(s, l.id); c.keeper.touch(); c.audio.click(); c.open('board', { tab }, `btn-arcade-letter-swap-${i}`); }, paint: plain({ size: 's' }) },
+            { id: `btn-arcade-letter-away-${i}`, label: `Take down the letter from ${Letters.writer(l.from).who}`, at: at(X(i) + 88, 41, 13, 13), onClick: () => after(Letters.dismiss(s, l.id), `btn-arcade-letter-back-${i}`), paint: (g, it, hot) => cross(g, it, hot) },
           ];
         })],
         draw(g, x, y) {
           draw(g, x + 170, y + 28, 'Breed a Kipling that fits, send it, get the present.', { color: INK.text, align: 'c' });
-          s.letters.forEach((l, i) => {
+          pins.forEach(({ letter: l, gap, left }, i) => {
             const [px, py] = [x + X(i), y + 38];
+            if (gap) {
+              well(g, px, py, 104, 133);
+              icon(g, 'letter', px + 46, py + 40, { alpha: 0.5 });
+              lines(g, px + 52, py + 62, `The post brings a new letter after ${left === 1 ? 'one more card' : `${left} more cards`}.`, 88, { align: 'c', color: INK.dim });
+              return;
+            }
+            if (!l) return;
             const w = Letters.writer(l.from);
             paper(g, px, py, 104, 133);
-            draw(g, px + 52, py + 6, fit(w.who, 96), { color: PEN, align: 'c' });
+            draw(g, px + 47, py + 6, fit(w.who.replace(/^The /, ''), 86), { color: PEN, align: 'c' });
             let ly = py + 17 + lines(g, px + 6, py + 17, w.why, 92, { size: 's', step: 7, color: PALE, most: 5 });
             ly += 3 + lines(g, px + 6, ly + 3, Letters.ask(l), 92, { size: 's', step: 7, color: PEN, most: 6 });
             const n = l.wants.length;
@@ -198,6 +214,8 @@
     for (const g of all.filter((o) => parts.kiplingGenes.tierOf(o.k, o.v) !== 'n' && o.k !== 'size' && o.k !== 'second').sort((a, b) => rank(b) - rank(a)).slice(0, 4)) out.push({ gene: g, text: words.label(g), how: tied(g) ? 'a wish, tied' : from(g) });
     return out;
   }
+  /** The first two come from nowhere: what is worth a line about them is what they love and how rare they look. */
+  const firstly = (kid) => [{ gene: { k: 'habit', v: kid.habits[0] }, text: words.HABITS[kid.habits[0]][0], how: words.HABITS[kid.habits[0]][1] }, ...heritage(kid, { a: kid, b: kid, names: ['', ''], ties: [] }).slice(0, 3).map((h) => ({ ...h, how: words.rarity(h.gene) || 'can be passed on' }))];
   function egg(c, { id }) {
     const { s } = c;
     const it = s.eggs.find((e) => e.id === id) || s.eggs[0];
@@ -209,6 +227,8 @@
     let born = 0;
     let close = null;
     const full = Life.isFull(s);
+    const which = it?.first && (s.eggs.filter((e) => e.first).length > 1 ? 'Your first egg' : 'Your second egg');
+    const about = () => (it.first ? firstly(kid.genes) : heritage(kid.genes, it));
     const ready = () => !choices.length || spark;
     function tap() {
       if (kid || full || !ready()) return;
@@ -225,7 +245,7 @@
       c.keeper.refreshAll(); c.keeper.touch();
       c.hatched(kid);
       c.refresh('btn-arcade-egg-done');
-      c.screen.announce(`${kid.name} has hatched. ${heritage(kid.genes, it).map((h) => `${h.text}, ${h.how}`).join('. ')}`);
+      c.screen.announce(`${kid.name} has hatched. ${about().map((h) => `${h.text}, ${h.how}`).join('. ')}`);
     }
     return {
       w: 240, h: 196, title: '', name: kid ? kid.name : 'An egg is ready',
@@ -233,8 +253,8 @@
         { id: 'btn-arcade-egg-name', label: 'Another Name', at: at(12, 172, 100, 17), onClick: () => c.open('rename', { id: kid.id }), paint: plain({ image: 'page' }) },
         { id: 'btn-arcade-egg-done', label: 'Welcome Home', at: at(118, 172, 110, 17), onClick: () => { c.go('room', { room: 'nest' }); }, paint: plain({ image: 'heart', glad: true }) },
       ] : [
-        ...choices.map((o, i) => ({ id: `btn-arcade-spark-${i}`, label: `Put in ${words.say(o)}`, disabled: full, at: at(12 + i * 73, 126, 70, 42), onClick: () => { spark = o; c.audio.click(); c.sound.play([{ type: 'star', x: 240, y: 100 }], () => true); c.refresh('btn-arcade-egg'); }, paint: (g, b, hot) => { well(g, b.x, b.y, b.w, b.h, hot || spark === o); gene(g, o, b.x + 24, b.y + 3, 22, 21); draw(g, b.x + 35, b.y + 27, fit(words.label(o), 66, 's'), { size: 's', color: spark === o ? INK.hot : INK.text, align: 'c' }); draw(g, b.x + 35, b.y + 34, words.rarity(o) || (o.k === 'habit' ? 'a new habit' : 'from outside'), { size: 's', color: INK.dim, align: 'c' }); } })),
-        { id: 'btn-arcade-egg', label: full ? 'Home Is Full' : !ready() ? 'Pick a Spark' : ['Tap the Egg', 'Again', 'Once More'][taps], disabled: full || !ready(), at: at(60, 172, 120, 17), onClick: tap, paint: plain({ glad: true, image: 'egg' }) },
+        ...choices.map((o, i) => ({ id: `btn-arcade-spark-${i}`, label: it.first ? `It ${words.say(o)}` : `Put in ${words.say(o)}`, disabled: full, at: at(12 + i * 73, 126, 70, 42), onClick: () => { spark = o; c.audio.click(); c.sound.play([{ type: 'star', x: 240, y: 100 }], () => true); c.refresh('btn-arcade-egg'); }, paint: (g, b, hot) => { well(g, b.x, b.y, b.w, b.h, hot || spark === o); if (it.first) { gene(g, o, b.x + 24, b.y, 22, 21); draw(g, b.x + 35, b.y + 20, words.label(o), { size: 's', color: spark === o ? INK.hot : INK.text, align: 'c' }); lines(g, b.x + 35, b.y + 28, words.say(o), 62, { size: 's', step: 6, color: INK.dim, align: 'c' }); return; } gene(g, o, b.x + 24, b.y + 3, 22, 21); draw(g, b.x + 35, b.y + 27, fit(words.label(o), 66, 's'), { size: 's', color: spark === o ? INK.hot : INK.text, align: 'c' }); draw(g, b.x + 35, b.y + 34, words.rarity(o) || (o.k === 'habit' ? 'a new habit' : 'from outside'), { size: 's', color: INK.dim, align: 'c' }); } })),
+        { id: 'btn-arcade-egg', label: full ? 'Home Is Full' : !ready() ? (it.first ? 'Pick One' : 'Pick a Spark') : ['Tap the Egg', 'Again', 'Once More'][taps], disabled: full || !ready(), at: at(60, 172, 120, 17), onClick: tap, paint: plain({ glad: true, image: 'egg' }) },
       ]),
       grip: (x, y) => (Math.abs(x - 120) < 40 && y > 20 && y < 120 && (kid || (ready() && !full)) ? 'point' : null),
       pointer(type, x, y) { if (type === 'down' && Math.abs(x - 120) < 40 && y > 20 && y < 120) { if (kid) c.sound.play([{ type: 'giggle', x: 240, y: 150, kip: c.world(kid.id) }], () => true); else tap(); } },
@@ -247,12 +267,13 @@
           close.draw(g, k, x + 66, y + 158, c.t, { glad: 0.6, tickle: Math.max(0, 1 - born * 2) });
           draw(g, x + 170, y + 14, kid.name, { color: INK.hot, edge: INK.edge, align: 'c', scale: 2 });
           sign(g, kid.mark, x + 126, y + 17);
-          heritage(kid.genes, it).forEach((h, i) => { gene(g, h.gene, x + 124, y + 38 + i * 27, 22, 21); const wide = width(h.text) > 84; draw(g, x + 150, y + 43 + (wide ? 1 : 0) + i * 27, wide ? fit(h.text, 84, 's') : h.text, { size: wide ? 's' : 'm', color: INK.text }); draw(g, x + 150, y + 53 + i * 27, h.how, { size: 's', color: h.how.startsWith('a wish') ? INK.good : INK.dim }); });
+          about().forEach((h, i) => { gene(g, h.gene, x + 124, y + 38 + i * 27, 22, 21); const wide = width(h.text) > 84; draw(g, x + 150, y + 43 + (wide ? 1 : 0) + i * 27, wide ? fit(h.text, 84, 's') : h.text, { size: wide ? 's' : 'm', color: INK.text }); draw(g, x + 150, y + 53 + i * 27, h.how, { size: 's', color: h.how.startsWith('a wish') ? INK.good : INK.dim }); });
+          if (it.first) return;
           draw(g, x + 178, y + 150, 'What it does shows', { size: 's', color: INK.dim, align: 'c' });
           draw(g, x + 178, y + 157, 'when it is a kid.', { size: 's', color: INK.dim, align: 'c' });
           return;
         }
-        draw(g, x + 120, y + 10, `From ${it.names.join(' and ')}`, { color: INK.text, align: 'c' });
+        draw(g, x + 120, y + 10, which || `From ${it.names.join(' and ')}`, { color: INK.text, align: 'c' });
         const p = c.view.shell(it.mark.hue, taps ? 1 + taps : 1, 'eggbig');
         const straw = pic('kiplings/straw');
         const wob = still() ? 0 : Math.round(Math.sin(shake * 30) * shake * 5 + (c.t % 3 < 0.4 && !taps ? Math.sin(c.t * 40) : 0));
@@ -260,9 +281,26 @@
         g.img(p, x + 120 - EGG.w / 2 + wob, y + 26);
         sign(g, it.mark, x + 160, y + 30);
         if (full) lines(g, x + 120, y + 128, 'Twelve live here already. When one moves out, there is room for this one. The egg can wait.', 200, { align: 'c', color: INK.dim });
-        else if (choices.length) draw(g, x + 120, y + 117, spark ? 'In it goes. It is carried, and may show in its children.' : 'A spark: one gene from outside, to carry', { size: 's', color: INK.hot, align: 'c' });
+        else if (choices.length) draw(g, x + 120, y + 117, it.first ? (spark ? words.HABITS[spark.v][2] : 'What will it love most?') : spark ? 'In it goes. It is carried, and may show in its children.' : 'A spark: one gene from outside, to carry', { size: 's', color: INK.hot, align: 'c' });
         else if (it.ties.length) draw(g, x + 120, y + 132, `Tied: ${it.ties.map(words.label).join(', ')}`, { size: 's', color: INK.good, align: 'c' });
       },
+    };
+  }
+
+  // ---------------------------------------------------------------- where Kiplings come from
+  const WAYS = [
+    ['egg', 'Warm an egg', 'Eight cards you know, in a drill. Long cards count double.'],
+    ['pair', 'Pick the parents', 'Any two grown ones, on the Genes page. It takes after both.'],
+    ['thread', 'Tie a wish', 'Every third due card makes one wish sure to show.'],
+    ['spark', 'Bring in something new', 'Every third new card brings a look or habit nobody has.'],
+    ['letter', 'Invite a guest', 'Answer a letter on the board, and a guest may come.'],
+  ];
+  /** Opens by itself once, after the first egg of their own (base.js), and from the pause menu. */
+  function more(c) {
+    return {
+      w: 288, h: 194, title: 'How to get more Kiplings',
+      items: (at) => [{ id: 'btn-arcade-more-done', label: 'Got It', at: at(94, 170, 100, 17), onClick: () => { c.audio.select(); c.shut(); }, paint: plain({ glad: true }) }],
+      draw(g, x, y) { WAYS.forEach(([image, name, text], i) => { const top = y + 29 + i * 28; well(g, x + 9, top, 270, 26); icon(g, image, x + 17, top + 7); draw(g, x + 38, top + 5, name, { color: INK.hot }); draw(g, x + 38, top + 16, text, { size: 's', color: INK.text }); }); },
     };
   }
 
@@ -435,7 +473,7 @@
     };
   }
 
-  const api = { board, shop, egg, meal, teach, rename, dress, choose, partner, away, photo, page, news, heritage, EGG, PEN, PALE, clamp };
+  const api = { more, WAYS, board, shop, egg, meal, teach, rename, dress, choose, partner, away, photo, page, news, heritage, EGG, PEN, PALE, clamp };
   parts.kiplingPanels = api;
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { loadAddon } = require(process.env.PKADDON_HARNESS);
 const made = require('../.dev/decks.js');
-const { seeded } = require('./load.js');
+const { seeded, livedIn } = require('./load.js');
 
 const DIR = path.join(__dirname, '..');
 const FRAME = 50; // ms, the longest step the screen takes at once
@@ -19,14 +19,15 @@ const decks = (titles = null) => withIds(made.decks().filter((d) => !titles || t
 /** Ten more, to look for one among them. */
 const shelfDecks = () => withIds(made.shelf());
 
-/** opts: what loadAddon takes. seed: for everything the page leaves to chance. */
-async function openWindow({ seed = 7, ...opts } = {}) {
+/** opts: what loadAddon takes. seed: for everything the page leaves to chance. burrow: five Kiplings live there already; false for a player who has never been there. */
+async function openWindow({ seed = 7, burrow = true, ...opts } = {}) {
   const h = await loadAddon(DIR, { quiet: true, ...opts });
   const doc = h.app.document;
   const make = h.app.kipChoices[0].value.constructor; // functions of the page's own world
   const win = make('return globalThis')();
   make('r', 'Math.random = r')(seeded(seed));
   const mistakes = [];
+  if (burrow) fs.writeFileSync(path.join(h.dataDir, 'kiplings.json'), JSON.stringify(livedIn(require('./load.js')(), seed)));
 
   // ---------------------------------------------------------------- the clock
   let now = 1000;

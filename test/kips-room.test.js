@@ -79,7 +79,7 @@ test('an older PolyKit, which cannot take cosmetics, still plays everything', ()
   new Function('window', fs.readFileSync(path.join(__dirname, '..', 'app', 'kipsRoom.js'), 'utf8'))(win);
   const kip = win.KipArcadeKipsRoom({ kip: {}, storage: {} }, parts);
   assert.equal(kip.can, false);
-  const s = parts.kiplingLife.fresh(3);
+  const s = require('./load.js').livedIn(parts, 3);
   s.home = s.kips[0].id;
   assert.doesNotThrow(() => { kip.changed(s); kip.changed(null); });
 });

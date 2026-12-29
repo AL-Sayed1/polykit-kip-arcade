@@ -4,13 +4,13 @@
   'use strict';
   const inNode = typeof module !== 'undefined' && Boolean(module.exports);
   const parts = (root.KipArcadeParts = root.KipArcadeParts || {});
-  const { still, clamp } = parts.kipPixel;
+  const { still, clamp, canvas } = parts.kipPixel;
   const { pic } = parts.images;
   const { draw, width, wrap } = parts.text;
   const { pool, ring } = parts.fx;
-  const { SPOTS, SPARK, BOARD, SPEAKER, SPEAKER_PLUS, FAN, FAN_PLUS, BESIDE, AROUND, DEAD_ROW, FUSES, GADGET_IDS, TOOL_IDS, isGadget, isCard, isTool, isFairy } = parts.bounceRules;
+  const { SPOTS, SPARK, BOARD, SPEAKER, SPEAKER_PLUS, FAN, FAN_PLUS, BESIDE, AROUND, DEAD_ROW, FUSES, GADGET_IDS, TOOL_IDS, FIRST_BOSSES, FINAL_BOSSES, PULL, WALK, isGadget, isCard, isTool, isFairy } = parts.bounceRules;
 
-  const PICTURES = ['sky', 'city', 'citylit', 'wall', 'roof', 'meter', 'fuse', 'pegs', 'gadgets', 'launcher', 'spark', 'houses', 'tape', 'mat', 'warning', 'large', 'tools', 'toolbox', 'bosses', 'states', 'badges', 'shades'].map((n) => `bounce/${n}`);
+  const PICTURES = ['sky', 'city', 'citylit', 'wall', 'roof', 'meter', 'fuse', 'pegs', 'gadgets', 'launcher', 'spark', 'houses', 'tape', 'mat', 'warning', 'large', 'tools', 'toolbox', 'bosses', 'states', 'badges', 'shades', 'finals', 'finalshades', 'finalbadges', 'covers', 'stand'].map((n) => `bounce/${n}`);
   const COLORS = { text: '#fff3c4', hot: '#ffb340', dim: '#7496ab', edge: '#040811', bar: '#304e67', good: '#45ceb4', bad: '#d9483c' };
   const PEG_AT = { plain: 0, card: 1, gold: 2, dead: 3, fairy0: 4, fairy1: 5, fairy2: 6 };
   const FAIRY = ['#d064b8', '#ffb340', '#45ceb4'];
@@ -20,14 +20,61 @@
   const CITY_X = -80;
   const HOLD = { plain: 150, gadget: 620, dead: 420 }; // ms a thing keeps its working picture
   const TUBE = { x: 11, y: 31, w: 8, h: 65 };
-  const FOE = { cell: 60, hop: 520, order: ['raccoon', 'fridge', 'moth'], glow: { raccoon: '#ee8130', fridge: '#7ab4d0', moth: '#d064b8' } };
-  const FACES = { raccoon: 1, fridge: 2, moth: 3 }; // in the picture of the small marks
+  // cell: how large its picture is, the last three's larger. gone: how long it takes to leave.
+  const FOE = {
+    cell: 60, final: 84, hop: 520, gone: 1000, slowly: 1700,
+    glow: { raccoon: '#ee8130', fridge: '#7ab4d0', moth: '#d064b8', moon: '#fff3c4', sheep: '#bfe4ef', kip: '#ee8130' },
+    bar: { moon: 45, sheep: 42 }, // how far over its middle its strength is shown
+  };
+  const COVER = 32; // what lies over a thing that a boss has put out
+  const COVERS = { fridge: 0, sheep: 1, kip: 4 };
+  const ORBIT = { x: 45, y: 13, ms: 820 };
+  const STAND = { w: 64, h: 48, plug: [18, 9] }; // what runs the launcher while Kip is under the wall
   const BADGE = 13;
   const BIG = 64;
   const TOOL = 18; // a small tool in the toolbox
 
-  /** A small mark: 0 a better appliance, 1 to 3 the bosses' faces, 4 a claw, 5 an arrow. */
+  /** A small mark: 0 a better appliance, 1 to 3 the first bosses' faces, 4 a claw, 5 an arrow. */
   function drawBadge(g, i, x, y) { const img = pic('bounce/badges'); if (img) g.x.drawImage(img, i * BADGE, 0, BADGE, BADGE, Math.round(x), Math.round(y), BADGE, BADGE); }
+  /** A boss's face, as small as a mark. */
+  function drawFace(g, id, x, y) {
+    const i = FINAL_BOSSES.indexOf(id);
+    if (i < 0) { drawBadge(g, 1 + FIRST_BOSSES.indexOf(id), x, y); return; }
+    const img = pic('bounce/finalbadges');
+    if (img) g.x.drawImage(img, i * BADGE, 0, BADGE, BADGE, Math.round(x), Math.round(y), BADGE, BADGE);
+  }
+  const dark = new Map();
+  /** The same picture without its light. */
+  function unlit(name) {
+    const img = pic(name);
+    if (!img || dark.has(name)) return dark.get(name) || null;
+    const c = canvas(img.width, img.height);
+    const x = c.getContext('2d');
+    x.drawImage(img, 0, 0);
+    x.globalCompositeOperation = 'source-atop';
+    x.globalAlpha = 0.58;
+    x.fillStyle = '#0a1526';
+    x.fillRect(0, 0, c.width, c.height);
+    dark.set(name, c);
+    return c;
+  }
+  /** What a boss (`by`) has put out: frozen, eaten, asleep in a dream, or unplugged. */
+  function drawOut(g, kind, x, y, { by, i = 0, t = 0 }) {
+    const [px, py] = [Math.round(x), Math.round(y)];
+    if (isCard(kind) && ['fridge', 'moth'].includes(by)) {
+      const img = pic('bounce/states');
+      if (img) g.x.drawImage(img, ((by === 'fridge' ? 0 : 2) + (kind === 'gold' ? 1 : 0)) * CELL, 0, CELL, CELL, px - 10, py - 10, CELL, CELL);
+      return;
+    }
+    const big = isGadget(kind);
+    const img = unlit(big ? 'bounce/gadgets' : 'bounce/pegs');
+    const c = big ? GAD : CELL;
+    if (img) g.x.drawImage(img, (big ? GADGET_IDS.indexOf(kind) : PEG_AT[kind]) * c, 0, c, c, px - c / 2, py - c / 2, c, c);
+    const cover = pic('bounce/covers');
+    if (!cover || !(by in COVERS)) return;
+    const float = by === 'sheep' && !still() ? Math.round(Math.sin(t / 420 + i * 2) * 1.4) : 0;
+    g.x.drawImage(cover, (COVERS[by] + (by === 'sheep' ? i % 3 : 0)) * COVER, 0, COVER, COVER, px - COVER / 2, py - COVER / 2 + float, COVER, COVER);
+  }
   /** A bulb, a bolt or an appliance with its middle at x, y. */
   function drawThing(g, kind, x, y, working = false) {
     const big = isGadget(kind);
@@ -38,8 +85,8 @@
   function drawTool(g, id, x, y) { const img = pic('bounce/toolbox'); if (img) g.x.drawImage(img, TOOL_IDS.indexOf(id) * TOOL, 0, TOOL, TOOL, Math.round(x), Math.round(y), TOOL, TOOL); }
   /** An appliance or a tool seen from close by, 64 x 64. */
   function drawLarge(g, id, x, y, working) { const [img, i] = isTool(id) ? [pic('bounce/tools'), TOOL_IDS.indexOf(id)] : [pic('bounce/large'), GADGET_IDS.indexOf(id)]; if (img) g.x.drawImage(img, i * BIG, working ? BIG : 0, BIG, BIG, Math.round(x), Math.round(y), BIG, BIG); }
-  /** A boss with its middle at x, y. frame: 0 calm, 1 blinking, 2 at its trick, 3 hit. */
-  function drawBoss(g, id, x, y, frame = 0) { const img = pic('bounce/bosses'); const c = FOE.cell; if (img) g.x.drawImage(img, frame * c, FOE.order.indexOf(id) * c, c, c, Math.round(x) - c / 2, Math.round(y) - c / 2, c, c); }
+  /** A boss with its middle at x, y. frame: 0 calm, 1 blinking, 2 at its trick, 3 hit. Kip is not among them: he is there himself. */
+  function drawBoss(g, id, x, y, frame = 0) { const last = FINAL_BOSSES.includes(id); const img = pic(last ? 'bounce/finals' : 'bounce/bosses'); const c = last ? FOE.final : FOE.cell; if (img && id !== 'kip') g.x.drawImage(img, frame * c, (last ? FINAL_BOSSES : FIRST_BOSSES).indexOf(id) * c, c, c, Math.round(x) - c / 2, Math.round(y) - c / 2, c, c); }
 
   /** Where things are on this screen: everything of the scene hangs on the middle 480 and on the bottom edge. */
   function layout({ W, H }) {
@@ -61,7 +108,8 @@
     let recoil = 0;
     let charge = null; // a spark on its way along the cable: 0 to 1
     let foe = null; // the boss on the wall: { id, x, y, from, hop, state, age, ms, gone }
-    const carried = []; // bulbs on their way to or from a boss: { kind, from, to, age, ms }
+    let onStand = false; // whether the cable starts at Kip's stand-in and not at himself
+    const carried = []; // things on their way to or from a boss: { kind, from, to, age, ms }
 
     // ---------------------------------------------------------------- the city
     function drawCity(g, at) {
@@ -73,8 +121,8 @@
     // ---------------------------------------------------------------- the board
     function drawWall(g, at) { g.img(pic('bounce/wall'), at.wall.x, at.wall.y); }
 
-    /** The things a rule draws over the whole wall: tape on a dead row, the wind, a speaker's reach, a cord's wires. */
-    function drawFields(g, at, { board, twist, flying, plus = new Set() }) {
+    /** The things a rule draws over the whole wall: tape on a dead row, the wind, a speaker's reach, a cord's wires, the moon's pull. */
+    function drawFields(g, at, { board, out = new Set(), twist, flying, plus = new Set() }) {
       const pull = plus.has('speaker') ? SPEAKER_PLUS : SPEAKER;
       const blow = plus.has('fan') ? FAN_PLUS : FAN;
       const { x, y } = at.board;
@@ -92,8 +140,14 @@
           if (to > from) { g.hline(x + from, y + 24 + ((i * 53) % 204), to - from, i % 3 ? '#1d4269' : '#4585ad'); }
         }
       }
+      if (foe?.id === 'moon' && foe.gone === null && foe.hop >= FOE.hop) {
+        g.x.globalAlpha = flying ? 0.34 : 0.16;
+        for (let k = 0; k < 3; k += 1) ring(g, x + foe.x, y + foe.y, still() ? PULL.reach - k * 20 : PULL.reach - ((clock * (flying ? 0.04 : 0.014) + k * 21) % 62), '#fff3c4');
+        g.x.globalAlpha = 1;
+      }
       board.forEach((kind, i) => {
         const s = SPOTS[i];
+        if (out.has(i)) return; // it does not work
         if (kind === 'speaker') {
           g.x.globalAlpha = flying ? 0.5 : 0.22;
           for (let k = 0; k < (flying ? 3 : 1); k += 1) ring(g, x + s.x, y + s.y, flying && !still() ? pull.reach - ((clock * 0.05 + k * 27) % 66) : pull.reach, '#45ceb4');
@@ -108,7 +162,7 @@
         if (kind === 'cord') for (const j of (plus.has('cord') ? AROUND : BESIDE)[i]) if (isCard(board[j])) cord(g, x + s.x, y + s.y, x + SPOTS[j].x, y + SPOTS[j].y, hits[i].age < HOLD.gadget);
       });
       g.x.restore();
-      if (board.includes('mattress')) g.img(pic('bounce/mat'), x, y + 231 + (matAt ? Math.min(12, matAt.age / 20) : 0));
+      if (board.some((kind, i) => kind === 'mattress' && !out.has(i))) g.img(pic('bounce/mat'), x, y + 231 + (matAt ? Math.min(12, matAt.age / 20) : 0));
     }
 
     function cord(g, x0, y0, x1, y1, live) {
@@ -122,11 +176,11 @@
       }
     }
 
-    /** out: the bulbs a boss has put out, and how (`ice` or not). plus: the better appliances. charge: how full the battery is, 0 to 1. */
-    function drawPegs(g, at, { board, out = new Set(), ice = false, plus = new Set(), stored = 0, ghost = null, lifted = null, hover = null }) {
+    /** out: what a boss has put out, and which one it was (`by`); frost: those of it that a fridge has left frozen. plus: the better appliances. charge: how full the battery is, 0 to 1. */
+    function drawPegs(g, at, { board, out = new Set(), frost = new Set(), by = null, plus = new Set(), stored = 0, ghost = null, lifted = null, hover = null }) {
       const [pegs, gads] = [pic('bounce/pegs'), pic('bounce/gadgets')];
       if (!pegs || !gads) return;
-      const fairy = (i) => isFairy(board, i) || (ghost?.kind === 'string' && ghost.ok !== false && board[i] === 'plain' && i !== ghost.spot && BESIDE[i].includes(ghost.spot));
+      const fairy = (i) => isFairy(board, i, out) || (ghost?.kind === 'string' && ghost.ok !== false && board[i] === 'plain' && i !== ghost.spot && BESIDE[i].includes(ghost.spot));
       // light first, so that it never covers a peg
       board.forEach((kind, i) => {
         const s = SPOTS[i];
@@ -144,7 +198,7 @@
         const coming = drops[i] < 0;
         const drop = still() || coming ? 0 : Math.round(Math.max(0, 1 - drops[i] / 130) ** 2 * 16);
         const [x, y] = [at.board.x + s.x + h.dx * kick, at.board.y + s.y + h.dy * kick - drop];
-        if (out.has(i) && isCard(kind)) { const img = pic('bounce/states'); if (img) g.x.drawImage(img, ((ice ? 0 : 2) + (kind === 'gold' ? 1 : 0)) * CELL, 0, CELL, CELL, Math.round(x) - 10, Math.round(y) - 10, CELL, CELL); return; }
+        if (out.has(i) && (isCard(kind) || isGadget(kind))) { drawOut(g, kind, x, y, { by: frost.has(i) ? 'fridge' : by, i, t: clock }); return; }
         const working = isCard(kind) || fairy(i) ? h.lit : h.age < (isGadget(kind) ? HOLD.gadget : HOLD[kind]) || (kind === 'fan' && flyingNow);
         thing(g, coming ? before[i] : fairy(i) ? `fairy${i % 3}` : kind, x, y, working, i);
         if (coming) return;
@@ -183,7 +237,7 @@
     }
 
     // ---------------------------------------------------------------- a boss
-    /** What it is after: brackets round the bulb and a claw over it. */
+    /** What it is after: brackets round it and a claw over it. */
     function drawMarked(g, at, spots) {
       const beat = still() ? 0 : Math.floor(clock / 240) % 2;
       for (const i of spots) { const [x, y] = [at.board.x + SPOTS[i].x, at.board.y + SPOTS[i].y]; brackets(g, x, y, 10 + beat, COLORS.bad); drawBadge(g, 4, x - 6, y - 23 - beat); }
@@ -193,23 +247,51 @@
       const v = u * u * (3 - 2 * u);
       return [foe.from[0] + (foe.x - foe.from[0]) * v, foe.from[1] + (foe.y - foe.from[1]) * v - Math.sin(v * Math.PI) * 26];
     }
-    /** left: how much of its strength it still has, 0 to 1. */
-    function drawFoe(g, at, left) {
-      if (!foe) return;
+    /** The way it leaves: most fall behind the wall. The moon goes home, the sheep sinks into a sleep. Gives back where it is, or null once it cannot be seen. */
+    function leaving(x, y) {
+      const u = foe.gone / (foe.id === 'moon' || foe.id === 'sheep' ? FOE.slowly : FOE.gone);
+      if (u > 1) return null;
+      if (foe.id === 'moon') return [x + Math.sin(u * 5) * 8, y - u * u * 300, 1];
+      if (foe.id === 'sheep') return !still() && u > 0.7 && Math.floor(foe.gone / 60) % 2 ? null : [x + Math.sin(u * 7) * 9, y + u * 46, 1];
+      return !still() && Math.floor(foe.gone / 60) % 2 ? null : [x + Math.sin(u * 9) * 5, y + u * u * 260 - Math.sin(Math.min(1, u * 2.4) * Math.PI) * 26, 3];
+    }
+    function drawBar(g, x, y, w, share, [back, fill, shine]) {
+      const long = share > 0 ? Math.max(1, Math.round(w * Math.min(1, share))) : 0;
+      g.rect(x - 1, y - 1, w + 2, 6, COLORS.edge); g.rect(x, y, w, 4, back);
+      if (long) { g.rect(x, y, long, 4, fill); g.hline(x, y, long, shine); }
+    }
+    /** left: how much of its strength it still has, 0 to 1. loot: what it holds; round the moon it can be seen. */
+    function drawFoe(g, at, left, { loot = [] } = {}) {
+      if (!foe || foe.id === 'kip') return;
       let [x, y] = foePlace();
       [x, y] = [at.board.x + x, at.board.y + y];
-      if (foe.gone !== null) { const u = foe.gone / 1000; if (u > 1) return; y += u * u * 260 - Math.sin(Math.min(1, u * 2.4) * Math.PI) * 26; x += Math.sin(u * 9) * 5; if (!still() && Math.floor(foe.gone / 60) % 2) return; }
+      let frame = null;
+      if (foe.gone !== null) { const way = leaving(x, y); if (!way) return; [x, y, frame] = way; }
       const busy = foe.age < foe.ms;
+      const floats = { moth: [170, 1.6], sheep: [520, 2.4], moon: [900, 1.6] }[foe.id];
       const shiver = busy && foe.state === 'hurt' && !still() ? Math.round(Math.sin(foe.age / 16) * 3 * (1 - foe.age / foe.ms)) : 0;
-      const breath = still() || busy ? 0 : foe.id === 'moth' ? Math.round(Math.sin(clock / 170) * 1.6) : Math.round(Math.sin(clock / 460));
+      const breath = still() || busy ? 0 : floats ? Math.round(Math.sin(clock / floats[0]) * floats[1]) : Math.round(Math.sin(clock / 460));
       const blink = foe.id === 'moth' ? Math.floor(clock / 240) % 2 === 1 : clock % 2900 < 130;
-      pool(g, x, y, 34, FOE.glow[foe.id], 0.1, 3);
-      drawBoss(g, foe.id, x + shiver, y + breath, foe.gone !== null ? 3 : busy ? (foe.state === 'hurt' ? 3 : 2) : blink && !still() ? 1 : 0);
+      pool(g, x, y, foe.id === 'moon' ? 46 : 34, FOE.glow[foe.id], 0.1, 3);
+      const round = foe.id === 'moon' && foe.gone === null ? loot.map((l, i) => { const turn = (still() ? 0 : clock / ORBIT.ms) + (i / loot.length) * Math.PI * 2; return { kind: l.kind, x: x + Math.cos(turn) * ORBIT.x, y: y + Math.sin(turn) * ORBIT.y + Math.cos(turn) * 7, front: Math.sin(turn) > 0 }; }) : [];
+      for (const o of round) if (!o.front) thing(g, o.kind, o.x, o.y, true);
+      drawBoss(g, foe.id, x + shiver, y + breath, frame ?? (busy ? (foe.state === 'hurt' ? 3 : 2) : blink && !still() ? 1 : 0));
+      for (const o of round) if (o.front) thing(g, o.kind, o.x, o.y, true);
       if (foe.gone !== null || foe.hop < FOE.hop) return;
-      const [bx, by] = [Math.round(x) - 19, Math.round(y) - 37];
-      g.rect(bx - 1, by - 1, 40, 6, COLORS.edge); g.rect(bx, by, 38, 4, '#33101a');
-      g.rect(bx, by, Math.max(left > 0 ? 1 : 0, Math.round(38 * left)), 4, COLORS.bad); g.hline(bx, by, Math.max(left > 0 ? 1 : 0, Math.round(38 * left)), '#ff9c8c');
+      const w = foe.id in FOE.bar ? 50 : 38;
+      drawBar(g, Math.round(x) - w / 2, Math.round(y) - (FOE.bar[foe.id] || 37), w, left, ['#33101a', COLORS.bad, '#ff9c8c']);
     }
+    /** Kip under the wall: how full he is, over his head, and which way he is about to run (0 while he runs). x: his middle on the board. */
+    function drawCharging(g, at, { x, full, way }) {
+      const [mx, my] = [Math.round(at.board.x + x), at.board.y + WALK.y];
+      drawBar(g, mx - 19, my - 38, 38, full, ['#12332f', COLORS.good, '#c4fbe0']);
+      if (way) for (let k = 0; k < 3; k += 1) {
+        if (x + way * (56 + k * 7) < 4 || x + way * (56 + k * 7) > BOARD.w - 4) break;
+        const on = still() || Math.floor(clock / 160) % 4 > k;
+        for (let i = 0; i < 4; i += 1) for (const s of [-1, 1]) g.rect(mx + way * (50 + k * 7 - i), my + 6 + s * i, 2, 1, on ? '#ffd970' : '#a84f28');
+      }
+    }
+    const drawStand = (g, at) => g.img(pic('bounce/stand'), at.kip.x - STAND.w / 2, at.kip.y - STAND.h);
     function drawCarried(g, at) {
       for (const c of carried) { const u = clamp(c.age / c.ms, 0, 1); const v = u * u; const [x, y] = [c.from[0] + (c.to[0] - c.from[0]) * v, c.from[1] + (c.to[1] - c.from[1]) * v - Math.sin(u * Math.PI) * 18]; if (c.age >= 0) thing(g, c.kind, at.board.x + x, at.board.y + y, true); }
     }
@@ -217,7 +299,7 @@
     // ---------------------------------------------------------------- the launcher, its cable and the spark
     function cablePoint(at, u) {
       // from Kip's plug up to the bar, then along it
-      const a = [at.kip.x - 30, at.kip.y - 66];
+      const a = onStand ? [at.kip.x - STAND.w / 2 + STAND.plug[0], at.kip.y - STAND.h + STAND.plug[1]] : [at.kip.x - 30, at.kip.y - 66];
       const b = [at.post.x + 3, at.post.y + 3];
       const c = [at.board.x + SPARK.from.x + 5, at.post.y + 4];
       if (u < 0.45) { const v = u / 0.45; return [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v + Math.sin(v * Math.PI) * 14]; }
@@ -270,28 +352,38 @@
     }
 
     // ---------------------------------------------------------------- the meter
-    function drawMeter(g, at, { run, fever }) {
+    /** threat: the light a final boss takes if nothing hits it. */
+    function drawMeter(g, at, { run, secret = [], fever, threat = 0 }) {
       const { x, y } = at.meter;
       g.img(pic('bounce/meter'), x, y);
       const b = run.block;
       const last = Boolean(run.last);
       const foeHere = !last && b.boss && !b.over && shown.power < b.need; // he is still up
       draw(g, x + 37, y + 12, last ? 'LAST LIGHT' : foeHere ? 'BOSS' : `BLOCK ${run.at + 1}`, { color: foeHere ? '#ff8470' : COLORS.hot, align: 'c' });
-      if (foeHere) { drawBadge(g, FACES[b.boss], x + 11, y + 9); drawBadge(g, FACES[b.boss], x + 50, y + 9); }
+      if (foeHere) for (const at_ of [x + 11, x + 50]) if (secret.includes(b.boss)) draw(g, at_ + 7, y + 12, '?', { color: '#ff8470', align: 'c' }); else drawFace(g, b.boss, at_, y + 9);
       // one lamp a card
-      if (!last) for (let i = 0; i < b.turns; i += 1) { const lx = x + 33 + i * 7; g.rect(lx - 1, y + 27, 6, 5, COLORS.edge); g.rect(lx, y + 28, 4, 3, i < run.turn ? '#4c2b2a' : i === run.turn && Math.floor(clock / 400) % 2 === 0 ? '#ffffff' : '#ffb340'); }
+      if (!last) for (let i = 0; i < b.turns; i += 1) { const lx = x + 33 + i * (b.turns > 6 ? 5 : b.turns > 5 ? 6 : 7); g.rect(lx - 1, y + 27, 6, 5, COLORS.edge); g.rect(lx, y + 28, 4, 3, i < run.turn ? '#4c2b2a' : i === run.turn && Math.floor(clock / 400) % 2 === 0 ? '#ffffff' : '#ffb340'); }
       // the tube
-      // Power fills it. Against a boss it is his strength, which runs out.
+      // Power fills it. Against a boss it is his strength, which runs out; Kip is the other way round, he gets fuller.
+      const drains = foeHere && b.boss !== 'kip';
+      const [body, shine, shade] = foeHere ? (drains ? ['#a32a2a', COLORS.bad, '#5c1620'] : ['#2a8a78', COLORS.good, '#1a5a52']) : ['#ee8130', '#ffb340', '#a84f28'];
       const share = last ? 1 : shown.power / b.need;
       const met = share >= 1;
-      const h = Math.round(clamp(foeHere ? 1 - share : share, 0, 1) * TUBE.h);
+      const h = Math.round(clamp(drains ? 1 - share : share, 0, 1) * TUBE.h);
       const [tx, ty] = [x + TUBE.x, y + TUBE.y + TUBE.h - h];
       if (h) {
-        g.rect(tx, ty, TUBE.w, h, met ? '#ffd970' : foeHere ? '#a32a2a' : '#ee8130');
-        g.rect(tx + 1, ty, 3, h, met ? '#fff3c4' : foeHere ? COLORS.bad : '#ffb340');
-        g.vline(tx + TUBE.w - 1, ty, h, met ? '#ee8130' : foeHere ? '#5c1620' : '#a84f28');
+        g.rect(tx, ty, TUBE.w, h, met ? '#ffd970' : body);
+        g.rect(tx + 1, ty, 3, h, met ? '#fff3c4' : shine);
+        g.vline(tx + TUBE.w - 1, ty, h, met ? '#ee8130' : shade);
         g.hline(tx, ty, TUBE.w, '#ffffff');
         if (!still()) for (let i = 0; i < 3; i += 1) { const by = (clock * 0.02 + i * 23) % h; g.px(tx + 2 + ((i * 3) % 5), ty + h - by, '#ffffff'); }
+      }
+      // What is about to be taken: his strength comes back, or Kip's battery runs down by this much.
+      if (threat && foeHere) {
+        const k = Math.max(1, Math.round((threat / b.need) * TUBE.h));
+        const on = still() || Math.floor(clock / 300) % 2 === 0;
+        if (on) g.rect(tx, drains ? ty - k : ty, TUBE.w, k, drains ? '#ff9c8c' : '#5c1620');
+        draw(g, x + 37, y - 9, `MISS: -${threat}`, { color: '#ff8470', edge: COLORS.edge, align: 'c' });
       }
       // Power beyond what the block needs sets the tube on fire.
       if (met && !last) for (let i = 0; i < 9; i += 1) {
@@ -300,7 +392,7 @@
         g.circ(Math.round(fx), Math.round(ty - 1 - u * (9 + Math.min(10, share * 3))), u < 0.35 ? 2 : u < 0.7 ? 1 : 0, u < 0.3 ? '#fff3c4' : u < 0.6 ? '#ffb340' : '#ee8130');
       }
       // still to go
-      draw(g, x + 48, y + 37, foeHere ? 'LIFE' : 'TO GO', { size: 's', color: COLORS.dim, align: 'c' });
+      draw(g, x + 48, y + 37, drains ? 'LIFE' : 'TO GO', { size: 's', color: COLORS.dim, align: 'c' });
       const left = Math.max(0, Math.ceil(b.need - shown.power));
       if (last) draw(g, x + 48, y + 48, 'BONUS', { size: 's', color: COLORS.good, align: 'c' });
       else if (left) draw(g, x + 48, y + 48, String(left), { color: COLORS.text, align: 'c' });
@@ -316,7 +408,8 @@
         const f = block.over ? (block.lit ? 2 : 3) : i === run.at && !last ? 1 : 0;
         const hx = x + 10 + i * 11;
         g.x.drawImage(houses, f * 9, 0, 9, 11, hx, y + 104, 9, 11);
-        if (block.boss && !block.over) { drawBadge(g, FACES[block.boss], hx - 2, y + 103); return; }
+        if (block.boss && !block.over && secret.includes(block.boss)) { g.rr(hx - 1, y + 104, 11, 11, 2, '#040811'); draw(g, hx + 5, y + 106, '?', { color: '#ff8470', align: 'c' }); return; }
+        if (block.boss && !block.over) { drawFace(g, block.boss, hx - 2, y + 103); return; }
         if (block.twist && !block.over) { g.rect(hx, y + 109, 9, 6, '#040811'); g.x.drawImage(houses, block.twist === 'wind' ? 36 : 45, 0, 9, 6, hx, y + 109, 9, 6); }
       });
       // the fuses
@@ -349,15 +442,14 @@
       if (share < 1 && !done) draw(g, at.board.x + 150 + Math.round(width(String(n)) * scale / 2) + 6, y + 2, `x${Math.round(share * 100) / 100}`, { color: COLORS.dim, edge: COLORS.edge });
     }
 
-    /** What a peg stands for, beside it. */
-    function drawName(g, at, spot, { title, note, color = COLORS.text }) {
-      const s = SPOTS[spot];
-      const rows = wrap(title.toUpperCase(), 120, 'm').slice(0, 3);
+    /** What a peg stands for, beside it. s: the spot, or for a boss { x, y, row, gap }. wide: how long a line may be. */
+    function drawName(g, at, s, { title, note, wide = 120, color = COLORS.text }) {
+      const rows = wrap(title.toUpperCase(), wide, 'm').slice(0, 3);
       const w = Math.max(...rows.map((r) => width(r)), width(note, 's')) + 10;
       const h = rows.length * 9 + 13;
       const x = clamp(Math.round(at.board.x + s.x - w / 2), at.board.x + 1, at.board.x + BOARD.w - w - 1);
       const below = s.row < 4;
-      const y = Math.round(at.board.y + s.y + (below ? 14 : -14 - h));
+      const y = Math.round(at.board.y + s.y + (below ? s.gap || 14 : -(s.gap || 14) - h));
       g.rr(x - 1, y - 1, w + 2, h + 2, 3, COLORS.edge);
       g.rr(x, y, w, h, 2, '#142e4f');
       g.hline(x + 2, y, w - 4, '#4585ad');
@@ -369,7 +461,7 @@
     function update(dt, sparks = []) {
       clock += dt;
       flyingNow = sparks.length > 0;
-      if (foe) { foe.hop += dt; foe.age += dt; if (foe.gone !== null) { foe.gone += dt; if (foe.gone > 1000) foe = null; } }
+      if (foe) { foe.hop += dt; foe.age += dt; if (foe.gone !== null) { foe.gone += dt; if (foe.gone > FOE.slowly) foe = null; } }
       for (const c of [...carried]) { c.age += dt; if (c.age > c.ms) carried.splice(carried.indexOf(c), 1); }
       skyline.update(dt);
       for (const h of hits) h.age += dt;
@@ -385,7 +477,7 @@
     }
 
     return {
-      layout, update, thing, brackets, drawMarked, drawFoe, drawCarried, drawCity, drawWall, drawFields, drawPegs, drawFree, drawCable, drawLauncher, drawAim, drawSparks, drawMeter, drawShot, drawName,
+      layout, update, thing, brackets, drawMarked, drawFoe, drawCharging, drawStand, drawCarried, drawCity, drawWall, drawFields, drawPegs, drawFree, drawCable, drawLauncher, drawAim, drawSparks, drawMeter, drawShot, drawName,
       get clock() { return clock; },
       /** A touch: the peg gives way a little to where it was hit from, and a card peg stays lit for the shot. */
       hit(spot, from = null) {
@@ -404,8 +496,9 @@
       foeTo({ id, x, y }) { const from = foe && foe.gone === null ? [foe.x, foe.y] : [BOARD.w / 2, -70]; foe = { id, x, y, from, hop: 0, state: 'calm', age: 0, ms: 0, gone: null }; },
       foeDo(state, ms) { if (foe) Object.assign(foe, { state, age: 0, ms }); },
       foeGone() { if (foe) foe.gone = 0; },
+      set stand(on) { onStand = on; },
       get foe() { return foe; },
-      /** A bulb goes from one place of the board to another by itself. */
+      /** Something goes from one place of the board to another by itself. */
       carry(kind, from, to, { ms = 420, after = 0 } = {}) { carried.push({ kind, from, to, age: -after, ms }); },
       recoil() { recoil = 1; },
       set charge(v) { charge = v; },
@@ -417,7 +510,7 @@
     };
   }
 
-  const api = { PICTURES, COLORS, layout, createBounceView, drawThing, drawLarge, drawTool, drawBoss, drawBadge };
+  const api = { PICTURES, COLORS, layout, createBounceView, drawThing, drawLarge, drawTool, drawBoss, drawBadge, drawFace, FOE };
   parts.bounceView = api;
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

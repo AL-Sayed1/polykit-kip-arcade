@@ -30,8 +30,10 @@
     const queue = o.cards.map((card) => ({ card, times: 0 }));
     const total = queue.length;
     const before = { day: s.day, ages: new Map(s.kips.map((k) => [k.id, Life.ageOf(s, k)])) };
-    const sum = { won: 0, eggs: 0, threads: 0, sparks: 0, notes: [] };
+    const sum = { won: 0, eggs: 0, threads: 0, sparks: 0, mail: false, notes: [] };
     const three = cast();
+    const eggs = s.start === 'eggs' ? s.eggs.filter((e) => e.first) : []; // nobody has hatched yet: they watch from inside
+    const theirs = s.start !== 'eggs'; // whether there is an egg to warm, or only the straw for it
     const flies = []; // what is on its way from the sheet to the egg
     let t = 0;
     let done = 0; // cards that are finished with
@@ -71,6 +73,7 @@
     /** The answer counts the moment it has been marked. */
     function answered(card, won, r = {}) {
       const got = Life.answer(s, { deckId: card.deckId, cardId: card.cardId, front: card.front, back: card.back, name: card.name, heavy: card.heavy, status: card.row?.status || 'due' }, won, Date.now(), { note: NOTES[r?.tag] || '' });
+      sum.mail ||= got.mail;
       play = { t: 0, won, who: won ? Math.floor(Math.random() * three.length) : Math.max(0, three.indexOf(got.carried)), got };
       if (won) {
         sum.won += 1;
@@ -109,7 +112,8 @@
       if (older.length) notes.push([older.length === 1 ? `${older[0].name} is ${{ kid: 'a kid now, and may pick a meal', grown: 'grown up now', elder: 'an elder now, and can teach' }[Life.ageOf(s, older[0])]}.` : `${words.list(older.slice(0, 3).map((k) => k.name))} have grown.`, 'cup']);
       const pages = s.pages.length;
       if (pages) notes.push([pages === 1 ? `${Life.find(s, s.pages[0].by)?.name} carries a page about. Click it to read it.` : `${pages} pages are carried about. Click one to read it.`, 'page']);
-      if (!notes.length) notes.push([`${Life.WARM - s.warmth} more cards and the next egg is warm.`, 'egg']);
+      if (sum.mail) notes.push(['The post was here: a new letter is on the board.', 'letter']);
+      if (!notes.length) notes.push([theirs ? `${Math.max(1, Life.WARM - s.warmth)} more cards and the next egg is warm.` : 'All that warmth is kept for their first egg.', 'egg']);
       o.onEnd?.(sum);
     }
 
@@ -142,8 +146,9 @@
         view.cell(g, 'nestlet', 0, at.x, at.y + 1);
         const c = view.shell(s.last?.hue ?? 40, egg.warm >= Life.WARM / 2 ? 1 : 0);
         const wob = still() ? 0 : Math.round(Math.sin(egg.shake * 22) * egg.shake * 3);
-        if (c) g.img(c, at.x - c.width / 2 + wob, at.y - 2 - c.height);
+        if (c && theirs) g.img(c, at.x - c.width / 2 + wob, at.y - 2 - c.height);
         for (let i = 0; i < Life.WARM; i += 1) cell(g, 'pip', i < egg.warm ? 1 : 0, at.x + 17 + (i % 4) * 8, at.y - 19 + Math.floor(i / 4) * 9);
+        eggs.forEach((e, i) => { const x = spotOf(three.length + i); const p = view.shell(e.mark.hue, 2); view.cell(g, 'nestlet', 0, x, SHELF + 1); if (p) g.img(p, x - p.width / 2 + (still() || !play?.won ? 0 : Math.round(Math.sin(play.t * 22) * (PLAY - play.t) * 3)), SHELF - 2 - p.height); });
         // the three of them
         three.forEach((id, i) => {
           const k = spec(id);

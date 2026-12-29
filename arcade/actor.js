@@ -21,6 +21,7 @@
       this.line = null;
       this.x = 0;
       this.y = 0;
+      this.part = null; // a role he plays: { rest, paint(g, view), as: { his face: the role's } }
       this.away = false; // true while he stands somewhere else, so a scene behind a menu leaves him out
     }
 
@@ -38,7 +39,20 @@
       this.kip.bop = bop;
     }
 
-    feel(face, ms) { this.kip?.feel(face, ms); }
+    /** He plays somebody: another set of faces lies over his own until play(null). act(face, ms) pulls one of them for a moment. */
+    play(part) {
+      if (part?.rest === this.part?.rest) return;
+      this.part = part && { ...part, now: null, ms: 0 };
+      if (!this.kip) return;
+      this.kip.swap = 160; // a blink between the two
+      this.own ||= this.kip.drawFace;
+      this.kip.drawFace = part ? () => part.paint(this.kip.glassG, { ...this.kip.faceView(), name: this.part.now || this.part.rest }) : this.own;
+    }
+
+    act(face, ms = 1200) { if (this.part) Object.assign(this.part, { now: face, ms }); }
+
+    /** In a role he feels what the role makes of it. */
+    feel(face, ms) { if (this.part) this.act(this.part.as[face] || this.part.rest, ms); else this.kip?.feel(face, ms); }
 
     mood(face) { this.kip?.mood(face); }
 
@@ -72,6 +86,7 @@
         if (this.lift <= 0) { this.lift = 0; this.v = 0; this.shake(1.6); }
       }
       if (this.line && (this.line.age += dt) > this.line.ms) this.line = null;
+      if (this.part?.now && (this.part.ms -= dt) <= 0) this.part.now = null;
       if (!this.kip) return;
       this.kip.talking = Boolean(this.line && this.line.age < Math.min(this.line.ms, this.line.text.length * 55));
       this.kip.update(dt);

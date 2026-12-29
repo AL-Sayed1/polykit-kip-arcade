@@ -433,6 +433,23 @@ inWindow('somebody who fits answers a letter, moves there, and its postcard come
   await shut(w);
 });
 
+inWindow('a letter is taken down with its cross, and can be put back', {}, async (w) => {
+  await enter(w);
+  const s = life(w);
+  const [first] = s.letters;
+  w.press('KeyB');
+  await w.pass(300);
+  w.click('btn-arcade-letter-away-0');
+  await w.pass(300);
+  assert.ok(!has(w, 'btn-arcade-letter-0') && !has(w, 'btn-arcade-letter-away-0') && has(w, 'btn-arcade-letter-1'));
+  assert.equal(w.doc.activeElement.id, 'btn-arcade-letter-back-0');
+  w.click('btn-arcade-letter-back-0');
+  await w.pass(300);
+  assert.equal(s.letters[0].id, first.id);
+  assert.ok(has(w, 'btn-arcade-letter-0'));
+  await shut(w);
+});
+
 inWindow('a letter does not offer what cannot be done: two grown ones stay at home', {}, async (w) => {
   await enter(w);
   const s = life(w);

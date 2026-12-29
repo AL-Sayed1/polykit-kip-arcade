@@ -13,7 +13,7 @@
     {
       id: 'kiplings',
       title: 'Kiplings',
-      tagline: 'Five small strangers live in this burrow. Pick one up.',
+      tagline: 'Small strangers hatch in this burrow. Pick one up.',
       controls: 'Drag to lift and toss, tap to poke, stroke with an open hand. Or: arrows and Tab, Space to lift, Enter to poke, hold Enter to stroke.',
       room: true, // no title and no score: its cabinet opens the room itself
     },

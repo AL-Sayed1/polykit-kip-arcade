@@ -120,6 +120,22 @@
       crack: () => { hiss(5200, 1800, 0.09, 0.2); tone(1500, 0.05, 'square', 0.03, 0, 500); },
       eat: () => { for (let i = 0; i < 3; i += 1) hiss(700, 300, 0.05, 0.2, i * 0.09); tone(hz(45), 0.4, 'triangle', 0.12, 0.26, hz(33)); },
       flap: () => { for (let i = 0; i < 3; i += 1) hiss(260, 700, 0.14, 0.2, i * 0.16); },
+      /** the moon pulls something out of the wall */
+      orbit: () => { tone(hz(57), 0.7, 'sine', 0.09, 0, hz(76)); tone(hz(64), 0.7, 'sine', 0.05, 0.08, hz(81)); hiss(300, 1800, 0.6, 0.04); },
+      /** a yawn, and three notes of a lullaby */
+      yawn: () => { tone(300, 0.6, 'triangle', 0.08, 0, 170); for (const [i, n] of [81, 77, 74].entries()) tone(hz(n), 0.42, 'sine', 0.05, 0.18 + i * 0.16); },
+      /** a dream is popped */
+      dream: () => { hiss(2400, 5200, 0.05, 0.1); tone(700, 0.09, 'sine', 0.09, 0, 1500); tone(hz(86), 0.26, 'sine', 0.05, 0.05); },
+      /** the sheep jumps somewhere else, and says so */
+      boing: () => { tone(190, 0.2, 'sine', 0.1, 0, 460); for (let i = 0; i < 5; i += 1) tone(330 - i * 8, 0.05, 'sawtooth', 0.022, 0.24 + i * 0.06, 300 - i * 8); },
+      unplug: () => { hiss(3200, 900, 0.05, 0.16); tone(hz(62), 0.34, 'triangle', 0.09, 0.04, hz(45)); tone(hz(74), 0.2, 'square', 0.018, 0.04, hz(57)); },
+      plug: () => { tone(170, 0.05, 'triangle', 0.15, 0, 110); hiss(1400, 3000, 0.04, 0.12, 0.02); tone(hz(62), 0.2, 'triangle', 0.08, 0.05, hz(74)); },
+      /** Kip heads a spark back up. */
+      header: (step = 1) => { tone(180, 0.14, 'triangle', 0.22, 0, 420); tone(hz(81), 0.16, 'sine', 0.05, 0.03, hz(93)); pluck(chainNote(step), 0.13, 0.4, 0.02); },
+      /** his battery says something */
+      low: () => { for (const at of [0, 0.26, 0.9, 1.16]) tone(hz(81), 0.1, 'square', 0.03, at); tone(hz(69), 0.4, 'triangle', 0.1, 0.5, hz(57)); tone(hz(65), 0.5, 'triangle', 0.09, 1.42, hz(50)); },
+      /** The last boss of a night: it goes well for everybody. */
+      finalDown: () => { [62, 65, 69, 74, 77, 81, 86, 89].forEach((n, i) => pluck(n, 0.1, 0.6, i * 0.065)); for (const n of [50, 57, 65, 72]) tone(hz(n), 1.3, 'triangle', 0.05, 0.5); tone(80, 0.6, 'triangle', 0.2, 0.05, 40); hiss(900, 6400, 0.5, 0.08, 0.1); },
       bossDown: () => { [81, 77, 74, 69, 65, 62].forEach((n, i) => tone(hz(n), 0.16, 'square', 0.045, i * 0.07)); tone(80, 0.7, 'triangle', 0.24, 0.42, 34); hiss(900, 90, 0.6, 0.26, 0.42); },
       // ---- suspense
       /** Time slows down near the end: a breath in, and a heartbeat under it. */

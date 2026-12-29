@@ -9,8 +9,8 @@
   const { tint, pool } = parts.fx;
   const { box, line, score } = parts.menus;
   const { pic } = parts.images;
-  const { BOARD, BOSSES, TWISTS, told } = parts.bounceRules;
-  const { COLORS, drawLarge, drawTool, drawBadge } = parts.bounceView;
+  const { BOARD, BOSSES, FIRST_BOSSES, FINAL_BOSSES, TWISTS, told } = parts.bounceRules;
+  const { COLORS, FOE, drawLarge, drawTool, drawBadge, drawFace } = parts.bounceView;
   const { TIPS } = parts.bounceLines;
 
   // ---------------------------------------------------------------- above the board
@@ -52,12 +52,13 @@
   // ---------------------------------------------------------------- the three steps of a turn
   const STEPS = ['ANSWER', 'HANG', 'FIRE'];
   /** now: which of them the player is at, 0 to 2, or null while something plays by itself. */
-  function drawSteps(g, at, now, t) {
+  function drawSteps(g, at, step, t, bare = false) {
+    const now = bare && step !== null ? step - 1 : step; // without cards there is nothing to answer
     const [x, y] = [at.x + 397, at.y + 34];
     g.x.globalAlpha = 0.72;
-    g.rr(x, y, 74, 38, 4, COLORS.edge);
+    g.rr(x, y, 74, bare ? 28 : 38, 4, COLORS.edge);
     g.x.globalAlpha = 1;
-    STEPS.forEach((word, i) => {
+    STEPS.slice(bare ? 1 : 0).forEach((word, i) => {
       const ly = y + 5 + i * 10;
       const on = i === now;
       const done = now !== null && i < now;
@@ -125,60 +126,80 @@
   }
 
   // ---------------------------------------------------------------- a boss arrives
-  const BOSS_ORDER = ['raccoon', 'fridge', 'moth'];
   const SHADE = { w: 176, h: 112 };
   const BOSS_READY_MS = 1500;
-  /** The block's boss, huge behind the wall, and then what it does and what helps against it. */
+  /** Beams that turn slowly behind the last boss of a night, up from the middle of its horizon. */
+  function drawBeams(g, x, y, high, color, t) {
+    g.x.globalAlpha = 0.1;
+    for (let k = 0; k < 6; k += 1) {
+      const lean = Math.tan((((k * 21 + (still() ? 0 : t * 0.006)) % 126) - 63) * (Math.PI / 180));
+      for (let j = 6; j < high; j += 2) { const wide = 3 + j * 0.13; const from = Math.max(x - 150, x + lean * j - wide); const to = Math.min(x + 150, x + lean * j + wide); if (to > from) g.rect(Math.round(from), y - j - 2, Math.round(to - from), 2, color); }
+    }
+    g.x.globalAlpha = 1;
+  }
+  /** The block's boss, huge behind the wall, and then what it does and what helps against it. The last one of a night also says why it is here, and what it does for the player. */
   function drawArrival(g, screen, { id, age, t }) {
     const at = { x: Math.round(screen.W / 2), y: Math.round(screen.H / 2) };
     const u = still() ? 1 : clamp(age / 900, 0, 1);
     tint(g, 0, 0, screen.W, screen.H, COLORS.edge, 0.8 * clamp(age / 260, 0, 1));
-    const color = { raccoon: '#ee8130', fridge: '#7ab4d0', moth: '#d064b8' }[id];
+    const { name, why, trick, hit, gift, final } = BOSSES[id];
+    const color = FOE.glow[id];
     const top = at.y - 122;
     const rise = Math.round((1 - (1 - (1 - u) ** 3)) * 90) + (u < 1 && !still() ? Math.round(Math.sin(age / 22) * 1.4) : 0);
     g.x.save();
     g.x.beginPath();
     g.x.rect(0, 0, screen.W, top + SHADE.h);
     g.x.clip();
+    if (final && u >= 1) drawBeams(g, at.x, top + SHADE.h, SHADE.h + 6, color, t);
     pool(g, at.x, top + 58 + rise / 2, 104, color, 0.07, 6);
-    const img = pic('bounce/shades');
-    if (img) g.x.drawImage(img, BOSS_ORDER.indexOf(id) * SHADE.w, 0, SHADE.w, SHADE.h, at.x - SHADE.w / 2, top + rise, SHADE.w, SHADE.h);
+    const img = pic(final ? 'bounce/finalshades' : 'bounce/shades');
+    if (img) g.x.drawImage(img, (final ? FINAL_BOSSES : FIRST_BOSSES).indexOf(id) * SHADE.w, 0, SHADE.w, SHADE.h, at.x - SHADE.w / 2, top + rise, SHADE.w, SHADE.h);
     g.x.restore();
-    g.hline(at.x - 150, top + SHADE.h, 300, color);
-    g.hline(at.x - 150, top + SHADE.h + 1, 300, COLORS.edge);
+    const line_ = top + SHADE.h;
+    g.hline(at.x - 150, line_, 300, color);
+    g.hline(at.x - 150, line_ + 1, 300, COLORS.edge);
     if (age < 620 && !still()) return;
-    const { name, trick, hit } = BOSSES[id];
     const v = still() ? 1 : clamp((age - 620) / 200, 0, 1);
-    draw(g, at.x, top + SHADE.h + 11 - Math.round((1 - v) * 12), name.toUpperCase(), { color: '#ffffff', edge: COLORS.edge, align: 'c', scale: 3 });
+    draw(g, at.x, line_ + (final ? 9 : 11) - Math.round((1 - v) * 12), (id === 'kip' ? 'Kip?!' : name).toUpperCase(), { color: '#ffffff', edge: COLORS.edge, align: 'c', scale: 3 });
     if (age < 1000 && !still()) return;
-    const rows = [[4, trick, '#ff8470'], [5, hit, COLORS.good]];
+    if (why) draw(g, at.x, line_ + 36, why.toUpperCase(), { color: '#bfe4ef', edge: COLORS.edge, align: 'c' });
+    const rows = [[4, trick, '#ff8470'], [5, hit, COLORS.good], ...(gift ? [[0, gift, '#ffd970']] : [])];
     rows.forEach(([badge, text, ink], i) => {
       const w = width(text.toUpperCase()) + 20;
-      const y = top + SHADE.h + 44 + i * 18;
+      const y = line_ + (final ? 51 + i * 16 : 44 + i * 18);
       drawBadge(g, badge, at.x - w / 2, y);
       draw(g, at.x - w / 2 + 20, y + 3, text.toUpperCase(), { color: ink, edge: COLORS.edge });
     });
-    if (age > BOSS_READY_MS && (still() || Math.floor(t / 420) % 4)) draw(g, at.x, top + SHADE.h + 90, 'CLICK OR ENTER TO GO ON', { color: COLORS.dim, edge: COLORS.edge, align: 'c' });
+    if (age > BOSS_READY_MS && (still() || Math.floor(t / 420) % 4)) draw(g, at.x, line_ + (final ? 105 : 90), 'CLICK OR ENTER TO GO ON', { color: COLORS.dim, edge: COLORS.edge, align: 'c' });
   }
 
   // ---------------------------------------------------------------- one of three
   const CARD = { w: 98, h: 132, gap: 6 };
   const pickAt = (i, n) => (s) => ({ x: Math.round(s.W / 2 - 6 - (n * CARD.w + (n - 1) * CARD.gap) / 2) + i * (CARD.w + CARD.gap), y: Math.round(s.H / 2) - 56, w: CARD.w, h: CARD.h });
 
-  /** items: the three buttons, each with what it is as `thing`, and whether that is a better one (`plus`) or a tool (`tool`). from: the boss that left them. next: the block to come. */
-  function drawPick(g, screen, { items, t, age, from = null, next = null }) {
+  /** items: the three buttons, each with what it is as `thing`, and whether that is a better one (`plus`) or a tool (`tool`); goes: the pair it would complete, { id, other }. nth: 1 or 2 when there are two finds. from: the boss that left them. next: the block to come. */
+  function drawPick(g, screen, { items, t, age, from = null, next = null, secret = [], nth = 0 }) {
     tint(g, 0, 0, screen.W, screen.H, COLORS.edge, 0.62 * clamp(age / 160, 0, 1));
     const mid = Math.round(screen.W / 2 - 6);
     const y0 = items[0].y;
-    draw(g, mid, y0 - 38, 'PICK ONE', { color: COLORS.hot, edge: COLORS.edge, align: 'c', scale: 2 });
+    draw(g, mid, y0 - 38, ['PICK ONE', 'PICK TWO', 'ONE MORE'][nth], { color: COLORS.hot, edge: COLORS.edge, align: 'c', scale: 2 });
     draw(g, mid, y0 - 18, from ? `${BOSSES[from].name.toUpperCase()} LEFT THESE BEHIND` : items.some((it) => it.tool) ? 'HANG AN APPLIANCE ON THE WALL, OR TAKE A TOOL THAT WORKS ALL NIGHT' : 'IT GOES ON THE WALL. A SPARK THAT HITS IT SETS IT OFF.', { color: COLORS.text, edge: COLORS.edge, align: 'c' });
-    if (next?.boss) {
-      const text = `NEXT: ${BOSSES[next.boss].name.toUpperCase()}. ${BOSSES[next.boss].trick.toUpperCase()}.`;
+    if (next?.boss && secret.includes(next.boss)) { const text = 'NEXT: A BOSS YOU HAVE NOT MET YET'; plate(g, mid, y0 + CARD.h + 13, width(text), 9); draw(g, mid, y0 + CARD.h + 13, text, { color: '#ff8470', edge: COLORS.edge, align: 'c' }); }
+    else if (next?.boss) {
+      const text = `NEXT: ${BOSSES[next.boss].name.toUpperCase()}. ${BOSSES[next.boss].trick.split(', ')[0].toUpperCase()}.`;
       const w = width(text) + 18;
       plate(g, mid, y0 + CARD.h + 13, w, 9);
-      drawBadge(g, 1 + BOSS_ORDER.indexOf(next.boss), mid - w / 2, y0 + CARD.h + 10);
+      drawFace(g, next.boss, mid - w / 2, y0 + CARD.h + 10);
       draw(g, mid - w / 2 + 18, y0 + CARD.h + 13, text, { color: '#ff8470', edge: COLORS.edge });
     } else if (next?.twist) { const text = `NEXT: ${TWISTS[next.twist].name.toUpperCase()}`; plate(g, mid, y0 + CARD.h + 13, width(text), 9); draw(g, mid, y0 + CARD.h + 13, text, { color: COLORS.text, edge: COLORS.edge, align: 'c' }); }
+    const goes = items.find((it) => it.id === screen.hot)?.goes;
+    if (goes) {
+      const { name, about } = told(goes.id);
+      const text = `${name.toUpperCase()}: ${about.toUpperCase()}`;
+      const y = y0 + CARD.h + (next?.boss || next?.twist ? 27 : 13);
+      plate(g, mid, y, width(text), 9);
+      draw(g, mid, y, text, { color: '#45ceb4', edge: COLORS.edge, align: 'c' });
+    }
     items.forEach((it, i) => {
       const hot = screen.hot === it.id;
       const u = still() ? 1 : clamp((age - i * 70) / 200, 0, 1);
@@ -192,6 +213,10 @@
       const { name, about } = told(it.thing, it.plus);
       if (it.tool) draw(g, it.x + 11, y + 14, 'TOOL', { size: 's', color: '#f5a3d4', edge: COLORS.edge });
       if (it.plus) { drawBadge(g, 0, it.x + it.w - 22, y + 11); draw(g, it.x + 11, y + 14, it.mine ? 'BETTER' : 'STRONG', { size: 's', color: COLORS.good, edge: COLORS.edge }); }
+      if (it.goes) {
+        g.rect(it.x + 6, y + 66, it.w - 12, 11, '#1c5a55');
+        draw(g, it.x + it.w / 2, y + 69, `+ ${told(it.goes.other).name.toUpperCase()}`, { size: 's', color: '#c4fbe0', align: 'c' });
+      }
       const title = wrap(name.toUpperCase(), it.w - 6);
       title.forEach((l, k) => draw(g, it.x + it.w / 2, y + 84 + k * 9, l, { color: hot ? COLORS.hot : COLORS.text, align: 'c' }));
       const from = y + 86 + title.length * 9;
@@ -247,7 +272,7 @@
   // ---------------------------------------------------------------- the results
   const PANEL = { w: 208, h: 246 };
   const TALLY_MS = 900;
-  const TIMES = [['ask', 'QUESTIONS', '#45ceb4'], ['place', 'PLACING', '#e06bb4'], ['aim', 'AIMING', '#ffb340'], ['watch', 'WATCHING', '#7ab4d0']];
+  const ALL_TIMES = [['ask', 'QUESTIONS', '#45ceb4'], ['place', 'PLACING', '#e06bb4'], ['aim', 'AIMING', '#ffb340'], ['watch', 'WATCHING', '#7ab4d0']];
   const panelAt = (s) => ({ x: Math.round((s.W - 480) / 2) + 14, y: Math.round((s.H - PANEL.h) / 2) });
   const resultAt = (i, n) => (s) => { const p = panelAt(s); return { x: p.x + 14, y: p.y + PANEL.h - 4 - (n - i) * 12, w: PANEL.w - 28, h: 12 }; };
   const clockText = (ms) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -266,10 +291,11 @@
     if (age > 700 || still()) drawSaved(g, cx, y + 181, r.reviews);
     draw(g, cx, y + 38, score(r.score * counted), { color: COLORS.text, align: 'c', scale: 3 });
     if (counted >= 1) {
-      if (!r.isNewBest) draw(g, cx, y + 64, `BEST ${score(r.best)}`, { color: COLORS.dim, align: 'c' });
+      if (r.bare) draw(g, cx, y + 64, 'NO CARDS, NO BEST SCORE', { color: COLORS.dim, align: 'c' });
+      else if (!r.isNewBest) draw(g, cx, y + 64, `BEST ${score(r.best)}`, { color: COLORS.dim, align: 'c' });
       else if (still() || Math.floor(t / 260) % 2 === 0) draw(g, cx, y + 64, r.first ? 'FIRST SCORE' : 'NEW BEST!', { color: COLORS.hot, align: 'c' });
     }
-    const rows = [['KNOWN', r.tally.known], ['WON BACK', r.tally.won], ['STILL MISSED', r.tally.again], ['BEST SHOT', r.bestShot], [r.bosses ? 'BOSSES BEATEN' : 'LONGEST CHAIN', r.bosses ? `${r.beaten}/${r.bosses}` : `x${r.bestCombo}`]];
+    const rows = [...(r.bare ? [['LONGEST CHAIN', `x${r.bestCombo}`]] : [['KNOWN', r.tally.known], ['WON BACK', r.tally.won], ['STILL MISSED', r.tally.again]]), ['BEST SHOT', r.bestShot], [r.bosses ? 'BOSSES BEATEN' : 'LONGEST CHAIN', r.bosses ? `${r.beaten}/${r.bosses}` : `x${r.bestCombo}`]];
     rows.forEach(([label, value], i) => {
       if (age < 420 + i * 110 && !still()) return;
       const ry = y + 78 + i * 11;
@@ -289,7 +315,8 @@
   }
 
   /** Where the time went: one bar in four colours. */
-  function drawTimes(g, x, y, w, { spent }) {
+  function drawTimes(g, x, y, w, { spent, bare }) {
+    const TIMES = bare ? ALL_TIMES.slice(1) : ALL_TIMES;
     const all = Math.max(1, TIMES.reduce((n, [k]) => n + spent[k], 0));
     draw(g, x, y, 'TIME', { color: COLORS.dim });
     draw(g, x + w, y, clockText(all), { color: COLORS.text, align: 'r' });
@@ -307,7 +334,7 @@
     });
       }
 
-  const api = { drawStrip, drawPrompt, drawButton, drawSteps, drawTools, toolAt, drawTip, drawArrival, BOSS_READY_MS, BOSS_ORDER, pickAt, drawPick, warnAt, drawWarning, drawKey, resultAt, drawResults, TALLY_MS };
+  const api = { drawStrip, drawPrompt, drawButton, drawSteps, drawTools, toolAt, drawTip, drawArrival, BOSS_READY_MS, pickAt, drawPick, warnAt, drawWarning, drawKey, resultAt, drawResults, TALLY_MS };
   parts.bounceScenes = api;
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

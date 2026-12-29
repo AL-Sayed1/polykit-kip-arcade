@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { actor, catalog, screen, menus, text, songs, kipPixel, deskScenes, bounceScenes, bounceLines } = require('./load.js')();
+const { bossFace, kipFaces, actor, catalog, screen, menus, text, songs, kipPixel, deskScenes, bounceScenes, bounceLines } = require('./load.js')();
 
 test('everything the player reads is free of em and en dashes', () => {
   const audit = catalog.getArcadeTextAudit();
@@ -121,4 +121,20 @@ test('the small print has every letter and sign it is asked to draw', () => {
   assert.ok(labels.length >= 2);
   const lines = [...labels, ...Object.values(songs.LOFI_SONGS).map((s) => s.name), ...Object.values(catalog.BREAK_OVER_QUIPS).flat()];
   for (const line of lines) for (const ch of line) assert.ok(ch === '?' || ink(ch) !== ink('?'), `"${ch}" in "${line}"`);
+});
+
+test('every face of the boss Kip is whole, whatever he looks at, and none of it leaves his glass', () => {
+  const inside = (x, y, w, h, name) => assert.ok(x >= 0 && y >= 0 && x + w <= kipFaces.GLASS_W && y + h <= kipFaces.GLASS_H, `${name}: ${[x, y, w, h]}`);
+  for (const name of Object.keys(bossFace.FACES)) {
+    for (const look of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) for (const open of [1, 0]) for (let t = 0; t < 4200; t += 300) {
+      let drawn = 0;
+      const g = {
+        rect: (x, y, w, h) => { inside(x, y, w, h, name); drawn += 1; },
+        ell: () => {},
+        grid: (x, y, rows) => { rows.split('\n').forEach((row, j) => [...row].forEach((key, i) => { if (key !== '.' && key !== ' ') inside(x + i, y + j, 1, 1, name); })); drawn += 1; },
+      };
+      bossFace.drawBossFace(g, { name, colours: ['#1', '#2', '#3', '#4', '#5'], look, open, talking: t % 600 === 0, t, glasses: false });
+      assert.ok(drawn >= 4, `${name}: eyes and a mouth`);
+    }
+  }
 });

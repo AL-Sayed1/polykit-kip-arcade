@@ -19,10 +19,11 @@ const upTo = (w, phase, know = 1) => w.play({ know, stop: (s) => s.phase === pha
 night('a whole night with every kind of card, from the board to the results', { decks: decks(['Mixed Bag']) }, async (w) => {
   await w.open('Mixed Bag');
   assert.equal(w.state().scene, 'title', 'a deck\'s menu goes straight to the game');
-  await w.start({ cards: 'deck' });
+  await w.start({ cards: 'deck', strength: 'calm' });
   const seen = await w.play({ know: 0.85 });
   const { results } = w.inside();
   assert.ok(new Set(seen.asked.map((c) => c.type)).size >= 14, 'every kind of card PolyKit has came up');
+  assert.ok(seen.picked.length >= 7, `two finds after each block, and one in the first: ${seen.picked}`);
   for (const step of ['tip', 'ask', 'place', 'aim', 'fly', 'pick', 'arrange', 'meet', 'board']) assert.ok(seen.phases.has(step), `the night had the step ${step}`);
   assert.equal(results.blocks, 5);
   assert.equal(results.score, w.inside().game.state.run.total);
@@ -30,7 +31,7 @@ night('a whole night with every kind of card, from the board to the results', { 
   // For fun: no review, no Kip XP, and nothing left open.
   assert.deepEqual([w.h.ratedCards.size, w.h.app.questions.length, w.h.app.kipXp], [0, 0, 0]);
   assert.equal(w.stored(RUN), null);
-  assert.equal(w.stored('arcadeStats').highScoresByDiff.bounce_back.stormy_full, results.score, 'the best score is kept');
+  assert.equal(w.stored('arcadeStats').highScoresByDiff.bounce_back.calm_full, results.score, 'the best score is kept');
   // The same cards wait: another night brings the others first.
   const first = new Set(seen.asked.map((c) => c.cardId));
   w.click('btn-arcade-replay');
@@ -38,6 +39,84 @@ night('a whole night with every kind of card, from the board to the results', { 
   const again = w.inside().board.found.map((c) => c.cardId);
   assert.ok(again.slice(0, 28 - first.size).every((id) => !first.has(id)), 'the cards that were not asked come first');
 });
+
+/** Into the study hall over the board in the hall of free play. */
+async function overTheBoard(w) {
+  const [hit] = w.h.app.spotlight.flatMap((fn) => fn('iddqd', {}) || []);
+  hit.action();
+  await w.pass(400);
+  w.click('btn-arcade-study-games');
+  await w.pass(400);
+  w.click('btn-arcade-cabinet-bounce_back');
+  await w.pass(1500);
+}
+const choices = (w) => { const all = []; do { all.push(w.$('#btn-arcade-opt-cards').textContent); w.click('btn-arcade-opt-cards'); } while (w.$('#btn-arcade-opt-cards').textContent !== all[0]); return all; };
+
+night('a night without cards is there only over the hall of free play, and for one night', { decks: decks(['Four Cards']), seed: 4 }, async (w) => {
+  await w.open('Four Cards');
+  await w.board();
+  assert.equal(choices(w).length, 3, 'from the Study Hub there are only cards');
+  w.h.app.stage.close();
+  await w.pass(400);
+  await overTheBoard(w);
+  await w.board();
+  const before = w.$('#btn-arcade-opt-cards').textContent;
+  assert.ok(!/No Cards/.test(before), 'it is off to begin with');
+  assert.equal(choices(w).filter((c) => /No Cards/.test(c)).length, 1);
+  while (!/No Cards/.test(w.$('#btn-arcade-opt-cards').textContent)) w.click('btn-arcade-opt-cards');
+  await w.until(() => /No cards tonight/.test(w.inside().board.summary.text), 'the board says so');
+  w.click('btn-arcade-decks-start');
+  await w.until(() => w.state().scene === 'play', 'the night');
+  assert.equal(w.state().run.blocks.length, 5, 'four cards would be one block');
+  // left in the middle it goes on without cards, too
+  await w.play({ stop: (s) => s.phase === 'aim' && s.asked > 6 });
+  assert.ok(!JSON.stringify(w.stored('bouncePrefs') || {}).includes('bare'));
+  w.press('Escape'); await w.pass(200);
+  w.click('btn-arcade-pause-menu'); await w.pass(1500);
+  w.click('btn-arcade-continue');
+  await w.until(() => w.state().scene === 'play' && w.state().run, 'the same night');
+  const seen = await w.play({});
+  assert.equal(seen.asked.length, 0, 'nobody was asked anything');
+  assert.equal(w.inside().sheet.card ?? null, null);
+  const { results } = w.inside();
+  assert.equal(results.bare, true);
+  assert.equal(w.$('#btn-arcade-look-again'), null);
+  assert.ok(!w.stored('arcadeStats')?.highScoresByDiff?.bounce_back, 'it is no best score');
+  assert.deepEqual([w.h.ratedCards.size, w.h.app.questions.length], [0, 0]);
+  w.click('btn-arcade-replay');
+  await w.board();
+  assert.equal(w.$('#btn-arcade-opt-cards').textContent, before, 'the next night has cards again');
+});
+
+for (const last of ['moon', 'sheep', 'kip']) {
+  night(`the last block belongs to ${last}, from the first word to the lit city, and a night that is left there goes on`, { decks: decks(['Capital Cities']), seed: 21 }, async (w) => {
+    await w.open('Capital Cities');
+    await w.start({ cards: 'all' });
+    const { bounceRules: B } = w.win.KipArcadeParts;
+    const { run } = w.state();
+    run.blocks[4].boss = last;
+    // the night is already in its fourth block, so that only the end of it has to be played
+    run.blocks.slice(0, 3).forEach((b) => Object.assign(b, { over: true, lit: true, power: b.need }));
+    run.at = 3;
+    await w.play({ know: 1, stop: (s) => s.phase === 'meet' && s.run.at === 4 });
+    assert.ok(w.inside().met.has(last), 'it is in the book now');
+    await w.pass(2500);
+    w.press('Enter');
+    await w.play({ know: 1, stop: (s) => s.phase === 'aim' && s.run.boss?.id === last });
+    assert.equal(Boolean(w.inside().actor.part), last === 'kip', 'only Kip as the boss acts tough');
+    const { power, asked } = { power: w.state().run.block.power, asked: w.state().asked };
+    w.h.app.stage.close();
+    await w.pass(300);
+    await w.open('Capital Cities');
+    await w.pass(1500);
+    w.click('btn-arcade-continue');
+    await w.until(() => w.state().scene === 'play' && w.state().run?.boss, 'the same night');
+    assert.deepEqual([w.state().run.boss.id, w.state().run.block.power, w.state().asked], [last, power, asked]);
+    await w.play({ know: 1 });
+    assert.equal(w.inside().results.blocks, 5, `${B.BOSSES[last].name} is met, and every answer was right`);
+    assert.equal(w.inside().actor.part, null, 'and Kip is himself again');
+  });
+}
 
 night('whoever knows nothing sees the lights go out after two dark blocks', { decks: decks(['Capital Cities']), seed: 11 }, async (w) => {
   await w.open('Capital Cities');
@@ -90,8 +169,23 @@ night('the study hall says what these games are for, and every page of How to Pl
     if (!w.$('#btn-arcade-how-next')) break;
     w.click('btn-arcade-how-next');
   }
-  const { GADGETS, TOOLS } = w.win.KipArcadeParts.bounceRules;
-  for (const { name, about } of [...Object.values(GADGETS), ...Object.values(TOOLS)]) assert.ok(pages.join(' ').includes(`${name}: ${about}`), `${name} is explained`);
+  const { GADGETS, TOOLS, BOSSES } = w.win.KipArcadeParts.bounceRules;
+  const things = { ...GADGETS, ...TOOLS };
+  const secret = [...Object.values(things), ...Object.values(BOSSES).filter((b) => b.name !== 'Kip')];
+  for (const { name } of secret) assert.ok(!pages.join(' ').includes(name), `${name} is not given away`);
+  assert.equal(pages.join(' ').split('not met this one').length - 1, 6);
+  w.click('btn-arcade-how-done');
+  // what has turned up in a night is in the book from then on
+  const { met } = w.inside();
+  const some = [Object.keys(GADGETS)[2], Object.keys(TOOLS)[1]];
+  met.mark(some);
+  met.mark(['moon', ...some]);
+  await w.pass(300);
+  w.click('btn-arcade-how');
+  const now = [];
+  for (;;) { await w.pass(300); now.push(w.$('#kip-arcade-live').textContent); if (!w.$('#btn-arcade-how-next')) break; w.click('btn-arcade-how-next'); }
+  for (const id of some) assert.ok(now.join(' ').includes(`${things[id].name}: ${things[id].about}`), `${id} is explained`);
+  assert.ok(now.join(' ').includes(BOSSES.moon.name) && !now.join(' ').includes(BOSSES.sheep.name));
   w.click('btn-arcade-how-done');
   w.click('btn-arcade-options');
   await w.pass(300);

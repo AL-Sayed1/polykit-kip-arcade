@@ -5,12 +5,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { livedIn } = require('./load.js');
 const parts = require('./load.js')();
 const { openWindow, decks } = require('./night.js');
 
 const G = parts.kiplingGenes;
 const L = parts.kiplingLife;
 const O = parts.kiplingOlympics;
+const fresh = (seed) => livedIn(parts, seed);
 const { dice } = parts.kiplingWorld;
 const same = (a, b) => assert.deepEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)));
 const pick = (r, list) => list[Math.floor(r() * list.length)];
@@ -45,14 +47,14 @@ test('a thousand generations: every child is whole, comes from its parents, and 
 });
 
 test('the same seed is the same egg, whenever it is opened', () => {
-  const warm = () => { const s = L.fresh(77); for (let i = 0; i < 8; i += 1) L.answer(s, { deckId: 'd', cardId: `c${i}`, status: 'new', front: '', back: '' }, true, 1e12 + i); return s; };
+  const warm = () => { const s = fresh(77); for (let i = 0; i < 8; i += 1) L.answer(s, { deckId: 'd', cardId: `c${i}`, status: 'new', front: '', back: '' }, true, 1e12 + i); return s; };
   const [a, b] = [warm(), warm()];
   assert.equal(a.eggs.length, 1);
   same(L.open(a, a.eggs[0].id), L.open(b, b.eggs[0].id));
 });
 
 test('two threads hold in one egg and never more, in the order they were wished', () => {
-  const s = L.fresh(12);
+  const s = fresh(12);
   const [a] = L.pairOf(s);
   for (const g of [{ k: 'habit', v: a.genes.habits[0] }, { k: 'ears', v: a.genes.looks[G.SLOTS.indexOf('ears')][0] }, { k: 'tail', v: a.genes.looks[G.SLOTS.indexOf('tail')][0] }]) assert.equal(L.wish(s, g), 'on');
   s.threads = 9;
@@ -127,7 +129,7 @@ const NOW = 1.8e12;
 const cards = (n, status) => Array.from({ length: n }, (_, i) => ({ deckId: 'd', cardId: `${status}${i}`, status, front: 'q', back: 'a', heavy: i % 10 === 0 }));
 const wealth = (s) => ({ warmth: s.warmth + s.eggs.length * L.WARM, threads: s.threads, sparks: s.sparks });
 /** A drill: each card is answered as `marks` says, and one that was missed comes back until it is won. */
-function drill(list, marks) { const s = L.fresh(9); s.pair = [s.kips[0].id, s.kips[1].id]; const given = { threads: 0, sparks: 0, warmth: 0 }; list.forEach((card, i) => { for (const won of marks(i)) { const got = L.answer(s, card, won, NOW + i * 1000); given.threads += got.thread; given.sparks += got.spark; given.warmth += got.warmth; } }); return given; }
+function drill(list, marks) { const s = fresh(9); s.pair = [s.kips[0].id, s.kips[1].id]; const given = { threads: 0, sparks: 0, warmth: 0 }; list.forEach((card, i) => { for (const won of marks(i)) { const got = L.answer(s, card, won, NOW + i * 1000); given.threads += got.thread; given.sparks += got.spark; given.warmth += got.warmth; } }); return given; }
 
 test('the same cards bring the same, whether they are marked honestly, too hard or too kindly', () => {
   const list = [...cards(12, 'due'), ...cards(9, 'new'), ...cards(6, 'learning')];
@@ -140,13 +142,13 @@ test('the same cards bring the same, whether they are marked honestly, too hard 
 test('studying ahead of time never brings more than what is due, and the same cards bring threads once', () => {
   const [due, early] = [cards(20, 'due'), cards(20, 'scheduled')].map((list) => drill(list, () => [true]));
   assert.ok(early.warmth <= due.warmth && early.threads === 0 && early.sparks === 0 && due.threads === 6);
-  const s = L.fresh(9);
+  const s = fresh(9);
   for (let round = 0; round < 4; round += 1) for (const card of cards(9, 'due')) L.answer(s, card, true, NOW + round * 600e3);
   assert.equal(s.threads, 3, 'four times the same nine cards are three threads, and they wait as long as nothing is wished');
 });
 
 test('a year away: nothing is lost, nobody is older or sad, and nothing is asked for', () => {
-  const s = L.fresh(31);
+  const s = fresh(31);
   for (let i = 0; i < 25; i += 1) L.answer(s, { deckId: 'd', cardId: `c${i}`, status: 'due', front: 'q', back: 'a' }, i % 5 !== 0, NOW + i);
   const before = JSON.parse(JSON.stringify(s));
   const after = L.restore(before);
@@ -160,7 +162,7 @@ test('a year away: nothing is lost, nobody is older or sad, and nothing is asked
 });
 
 test('three hundred days of a burrow: always a pair, always whole, and written down word for word', () => {
-  const s = L.fresh(42);
+  const s = fresh(42);
   const r = dice(8);
   let now = NOW;
   for (let day = 0; day < 300; day += 1) {
@@ -179,7 +181,7 @@ test('three hundred days of a burrow: always a pair, always whole, and written d
 });
 
 test('a file that is broken in places keeps everybody who can be saved', () => {
-  const s = L.fresh(6);
+  const s = fresh(6);
   const good = s.kips.map((k) => k.name);
   const bad = JSON.parse(JSON.stringify(s));
   Object.assign(bad, { bits: 'many', warmth: -4, eggs: [{ id: 3 }, null], letters: 'none', rooms: { cellar: {}, nest: { things: [{ kind: 'nothing' }, { kind: 'ball', x: 'here' }] } }, home: 'k99', closet: ['crown of thorns'] });
@@ -192,7 +194,7 @@ test('a file that is broken in places keeps everybody who can be saved', () => {
 });
 
 test('a page is carried until its card is won, and not for ever: whoever is done with a subject sees it put down', () => {
-  const s = L.fresh(dice({ seed: 5 }), NOW);
+  const s = fresh(dice({ seed: 5 }), NOW);
   const [mine] = cards(1, 'due');
   L.answer(s, { ...mine, cardId: 'old' }, false, NOW);
   const days = (n, from) => { for (let i = 0; i < n * L.DAY; i += 1) L.answer(s, { ...mine, deckId: 'other', cardId: `${from}${i}` }, true, NOW); };
@@ -278,4 +280,45 @@ inWindow('the arcade can be closed at every step, and it goes on from there', { 
   await w.pass(4000);
   await leave('in the middle of a contest');
   assert.equal(life().ticket, 2, 'a contest that was left can be held again');
+});
+
+test('a letter can be taken down and put back; the post brings another one after some cards, one at a time', () => {
+  const M = parts.kiplingLetters;
+  for (let seed = 1; seed < 30; seed += 1) {
+    const s = fresh(seed);
+    const [a, b, c] = s.letters;
+    let n = 0;
+    const card = (won = true) => L.answer(s, { deckId: 'd', cardId: `c${n += 1}`, status: 'due', front: 'q', back: 'a' }, won, 1.8e12 + n);
+    const on = () => M.pins(s).map((o) => o.letter?.id ?? o.left);
+    assert.equal(M.dismiss(s, 'nobody'), false);
+    assert.equal(M.dismiss(s, b.id), true);
+    same(on(), [a.id, M.POST, c.id]); // the others stay on their pins
+    assert.equal(M.putBack(s, 1), true);
+    same(on(), [a.id, b.id, c.id]);
+    M.dismiss(s, c.id); M.dismiss(s, a.id);
+    same(on(), [M.POST * 2, b.id, M.POST]);
+    same(JSON.parse(JSON.stringify(L.restore(JSON.parse(JSON.stringify(s))))), s); // and it is kept like that
+    for (let i = 1; i < M.POST; i += 1) assert.equal(card(i % 2 > 0).mail, false, 'a miss counts as well');
+    same(on(), [M.POST + 1, b.id, 1]);
+    assert.equal(card().mail, true);
+    const [, , now] = M.pins(s);
+    assert.ok(now.letter && now.letter.id !== c.id && now.letter.from !== c.from, 'somebody else wrote');
+    same(on().slice(0, 2), [M.POST, b.id]);
+    for (let i = 0; i < 3; i += 1) card();
+    L.dawn(s); // another day does not hurry the post
+    same(on().slice(0, 2), [M.POST - 3, b.id]);
+    M.putBack(s, 0);
+    same([on()[0], s.gaps.length, s.post], [a.id, 0, 0]);
+    // whoever helps gets another one at once, on the same pin
+    const k = s.kips.find((o) => L.canGo(s, o));
+    b.wants = [{ k: 'habit', v: k.genes.habits[0] }];
+    assert.ok(M.send(s, b.id, k.id));
+    same([on()[0], on()[2]], [a.id, now.letter.id]);
+    assert.ok(M.pins(s)[1].letter.id !== b.id && s.letters.length === 3);
+  }
+  const old = JSON.parse(JSON.stringify(fresh(3)));
+  delete old.gaps; delete old.post;
+  same([L.restore(old).gaps, L.restore(old).post, L.restore(old).letters.length], [[], 0, 3]);
+  const odd = L.restore({ ...old, gaps: [{ pin: 7 }, { pin: 1, was: { id: 4 } }, { pin: 1 }, null], post: 400, letters: old.letters.slice(0, 1) });
+  same([odd.gaps, odd.letters.length, odd.post], [[{ pin: 1, was: null }], 2, 9]);
 });

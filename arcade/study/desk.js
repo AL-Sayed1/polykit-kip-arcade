@@ -33,12 +33,14 @@
   const RUN_KEY = 'bounceRun';
   const PREFS_KEY = 'bouncePrefs';
   const TIPS_KEY = 'bounceTips';
+  const MET_KEY = 'bounceMet'; // the bosses, appliances and tools that have turned up in a night
   const ASKED_KEY = 'bounceAsked'; // when each card was last asked here
   const RUN_V = 1;
   const FIND = 'kip-arcade-find-deck';
   const SOUNDS = [['all', 'Music + Effects'], ['effects', 'Effects'], ['off', 'Off']];
   const ENOUGH = 15; // with this many cards due, only those are asked unless the player says otherwise
   const CARDS = { due: 'Only What Is Due', all: 'Due, Then Others', deck: 'The Whole Deck' };
+  const NO_CARDS = 'No Cards'; // one more choice, for whoever came from the hall of free play. It is never kept: it holds for one night
   const NOTHING_DUE = 'Nothing is due here. Try: The Whole Deck';
   // The drill of the Kiplings: the same board, with its own choices.
   const PETS_KEY = 'kiplingsPrefs';
@@ -50,8 +52,9 @@
     start: 'They are all ears. Those who have some.',
   };
   const HELP = {
-    cards: { due: 'Only cards PolyKit wants to ask today.', all: 'What is due comes first. Then others from the same decks.', deck: 'Every card, due or not. The ones you had longest ago come first.' },
+    cards: { due: 'Only cards PolyKit wants to ask today.', all: 'What is due comes first. Then others from the same decks.', deck: 'Every card, due or not. The ones you had longest ago come first.', none: 'No questions. Good chains earn good bulbs. Tonight only.' },
     length: { full: 'Five blocks, 25 cards, two bosses.', short: 'Three blocks, 15 cards, one boss.' },
+    bare: { full: 'Five blocks, 25 sparks, three bosses.', short: 'Three blocks, 15 sparks, two bosses.' },
     strength: { calm: 'Blocks need less power. For tired evenings.', stormy: 'The night as it is meant.', wild: 'Blocks need a third more power.' },
     deck: 'Tick the decks you want. They are mixed together.',
     found: 'Pick one to play only that deck. Then add more, if you like.',
@@ -118,6 +121,11 @@
     const setPrefs = (change) => { prefs = { ...prefs, ...change }; saveSetting(PREFS_KEY, prefs); };
     const scoreKey = (p = prefs) => `${p.strength}_${p.length}`;
     const best = (p) => getHighScoreForDifficulty(meta.id, scoreKey(p));
+    const met = {
+      list: () => loadSetting(MET_KEY, []),
+      has: (id) => met.list().includes(id),
+      mark: (ids) => { const all = met.list(); const more = [...new Set(ids)].filter((id) => id && !all.includes(id)); if (more.length) saveSetting(MET_KEY, [...all, ...more]); },
+    };
     const tips = {
       list: () => loadSetting(TIPS_KEY, []),
       seen: (id) => tips.list().includes(id),
@@ -244,6 +252,7 @@
           drill: () => openDecks({ forPets: true }),
           openCard: readPage,
           kip: study.kip,
+          actor,
         },
       });
       if (drill) openDecks({ forPets: true });
@@ -299,6 +308,7 @@
         ...(mode === 'drill' && sheet.card && !sheet.answered ? [{ id: 'btn-arcade-pause-skip', label: 'Skip This Card', onClick: buttonSound(() => { setPaused(false); sheet.skip(); }) }] : []),
         ...(mode === 'drill' ? [{ id: 'btn-arcade-drill-home', label: 'Back Home', onClick: buttonSound(() => { panel = null; run.paused = false; room.pause(false); room.drill.leave(); }) }] : []),
         soundItem(),
+        ...(mode === 'base' && !room.base.welcome.empty ? [{ id: 'btn-arcade-kiplings-more', label: 'How to Get More', onClick: buttonSound(() => { setPaused(false); room.base.open('more'); }) }] : []),
         ...(mode === 'base' ? [{ id: 'btn-arcade-kiplings-save', label: 'Save My Kiplings', onClick: buttonSound(saveKiplings) }, { id: 'btn-arcade-kiplings-load', label: 'Load Kiplings', onClick: buttonSound(loadKiplings) }] : []),
         { id: 'btn-arcade-pause-fullscreen', label: fullLabel(), onClick: buttonSound(toggleFull) },
         ...(mode === 'drill' ? [] : [{ id: 'btn-arcade-all-games', label: 'Study Games', onClick: buttonSound(() => openHall({ back: pets.id }), 'back') }]),
@@ -418,9 +428,8 @@
       ];
       list.forEach((it) => { it.onHot = hotSound; });
       setItems(list, page < last ? 'btn-arcade-how-next' : 'btn-arcade-how-done');
-      const { title: name, rows, things } = desk.PAGES[page];
-      const { told } = parts.bounceRules;
-      screen.announce(`How to play, page ${page + 1} of ${last + 1}. ${name}. ${things ? things.map((id) => `${told(id).name}: ${told(id).about}`).join('. ') : rows.map(([, n, about]) => `${n}. ${about}`).join(' ')}`);
+      const { title: name, things, entries } = desk.pageOf(page, met.has);
+      screen.announce(`How to play, page ${page + 1} of ${last + 1}. ${name}. ${entries.map((e) => (things ? `${e.name}: ${e.about}.` : `${e.name}. ${e.about}`)).join(' ')}`);
       if (scene === 'title') audio.mix('menu');
     }
     function closeHow() {
@@ -450,6 +459,7 @@
       if (!ticked.size) ticked = new Set(playable().filter((d) => d.priority !== 'paused').map((d) => d.id));
       if (forPets && !drillPrefs.cards) drillPrefs.cards = playable().some((d) => ticked.has(d.id) && d.dueCount + d.newCount > 0) ? 'due' : 'all';
       if (!prefs.cards) { const due = playable().filter((d) => ticked.has(d.id)).reduce((n, d) => n + d.dueCount + d.newCount, 0); prefs = { ...prefs, cards: due >= ENOUGH ? 'due' : 'all' }; }
+      board.cards = prefs.cards;
       const first = playable().findIndex((d) => ticked.has(d.id)); // the chosen deck is on the part that is seen
       if (ticked.size < playable().length) board.top = Math.max(0, Math.min(first + 1, playable().length + 1 - desk.ROWS));
       board.ready = true;
@@ -492,10 +502,16 @@
           { key: 'reviews', label: 'Save Reviews', value: DRILL.reviews[saves], step: () => setPrefs({ reviews: !prefs.reviews }), about: () => DRILL_HELP.reviews[prefs.reviews ? 'on' : 'off'] },
         ];
       }
+      const turnCards = (by) => {
+        const all = [...Object.keys(CARDS), ...(onBreakGames ? ['none'] : [])];
+        const to = all[(all.indexOf(board.bare ? 'none' : prefs.cards || 'due') + by + all.length) % all.length];
+        board.bare = to === 'none';
+        setPrefs({ cards: board.bare ? board.cards : to }); // what was chosen before stays chosen for the next night
+      };
       const cycle = (key, of) => (by) => { const ids = Object.keys(of); setPrefs({ [key]: ids[(ids.indexOf(prefs[key]) + by + ids.length) % ids.length] }); };
       return [
-        { key: 'cards', label: 'Cards', value: CARDS[prefs.cards || 'due'], step: cycle('cards', CARDS) },
-        { key: 'length', label: 'Night', value: `${LENGTHS[prefs.length].name}: ${needed()} Cards`, step: cycle('length', LENGTHS) },
+        { key: 'cards', label: 'Cards', value: board.bare ? NO_CARDS : CARDS[prefs.cards || 'due'], step: turnCards, about: () => HELP.cards[board.bare ? 'none' : prefs.cards || 'due'] },
+        { key: 'length', label: 'Night', value: `${LENGTHS[prefs.length].name}: ${needed()} ${board.bare ? 'Sparks' : 'Cards'}`, step: cycle('length', LENGTHS), ...(board.bare && { about: () => HELP.bare[prefs.length] }) },
         { key: 'strength', label: 'Strength', value: STRENGTHS[prefs.strength].name, step: cycle('strength', STRENGTHS) },
       ];
     }
@@ -556,6 +572,7 @@
       };
       if (mine.failed) { write('PolyKit could not read your decks', [], true); return; }
       if (!playable().length) return;
+      if (board.bare) { write(`No cards tonight, just ${needed()} sparks`, bareCards(needed())); return; }
       if (!ticked.size) { write('Tick a deck', [], true); return; }
       try {
         const rows = await gather([...ticked], wanted());
@@ -569,6 +586,8 @@
     }
 
     // ---------------------------------------------------------------- from the board into a night
+    /** What a night without cards is made of: turns that ask nothing. */
+    const bareCards = (n) => Array.from({ length: n }, (_, i) => ({ id: `none/${i}`, name: 'A bulb', front: '', back: '', heavy: false, fresh: false, selfMarked: false, row: { deckId: 'none', cardId: String(i) } }));
     /** Asks first when something would be lost, or when cards do not fit the game. */
     function begin() {
       if (!board.pets && openRun()) {
@@ -604,6 +623,7 @@
       const many = needed();
       const start = (cards) => (forPets ? startDrill(cards) : play({ cards }));
       panel = null;
+      if (board.bare) { play({ cards: bareCards(many), bare: true }); return; }
       patiently(async (here) => {
         const rows = await gather(ids(), choice);
         const cards = await readCards(study.card, rows.slice(0, many));
@@ -640,14 +660,14 @@
       const kept = openRun();
       if (!kept) { openTitle({ settled: true }); return; }
       patiently(async (here) => {
-        const cards = await readCards(study.card, kept.rows);
+        const cards = kept.prefs.bare ? bareCards(kept.rows.length) : await readCards(study.card, kept.rows);
         if (here()) { waiting = null; play({ cards, kept }); }
       });
     }
 
     // ---------------------------------------------------------------- playing
-    function play({ cards, kept = null }) {
-      const with_ = kept ? kept.prefs : { ...prefs };
+    function play({ cards, kept = null, bare = false }) {
+      const with_ = kept ? kept.prefs : { ...prefs, ...(bare && { bare }) };
       const deckIds = kept ? kept.deckIds : ids();
       const rows = kept ? kept.rows : cards.map((c) => c.row);
       clearScene();
@@ -659,7 +679,7 @@
       arcade.music(null);
       audio.music('board');
       game = module.create({
-        screen, actor, audio, prefs: with_, fx, sheet, cards, saved: kept?.data || null, tips,
+        screen, actor, audio, prefs: with_, fx, sheet, cards, saved: kept?.data || null, tips, met,
         setButtons: gameButtons, onScore: (v) => { run.score = v; }, onFinish: finish,
         onKeep: (data) => saveSetting(RUN_KEY, data ? { v: RUN_V, at: Date.now(), deckIds, prefs: with_, rows, data } : null),
       });
@@ -715,15 +735,16 @@
 
     // ---------------------------------------------------------------- the end
     function finish(score, end) {
-      const res = recordGameResult(meta.id, score, scoreKey(run.prefs), { awardXp: false });
+      const { bare = false } = run.prefs; // without cards it is no best score
+      const res = bare ? { score, highScore: best(run.prefs), prevBest: 1, isNewBest: false } : recordGameResult(meta.id, score, scoreKey(run.prefs), { awardXp: false });
       Object.assign(run, { over: true, score: res.score });
-      results = { ...end, title: end.won ? (end.lit === end.blocks ? 'THE CITY IS LIT' : 'THE NIGHT IS WON') : 'LIGHTS OUT', score: res.score, best: res.highScore, isNewBest: res.isNewBest, first: res.prevBest === 0, age: 0, deckIds: run.deckIds };
+      results = { ...end, bare, title: end.won ? (end.lit === end.blocks ? 'THE CITY IS LIT' : 'THE NIGHT IS WON') : 'LIGHTS OUT', score: res.score, best: res.highScore, isNewBest: res.isNewBest, first: res.prevBest === 0, age: 0, deckIds: run.deckIds };
       panel = 'board'; // first the wall, then the city with the numbers
       items = [];
       gameItems = [];
       screen.setButtons([]);
       audio.mix(end.won ? 'lit' : 'end');
-      screen.announce(`${results.title}. Known ${end.tally.known}, won back ${end.tally.won}, to look at again ${end.tally.again}.`);
+      screen.announce(bare ? `${results.title}.` : `${results.title}. Known ${end.tally.known}, won back ${end.tally.won}, to look at again ${end.tally.again}.`);
     }
     function showResults() {
       if (panel !== 'board') return;
@@ -738,7 +759,7 @@
     function resultButtons(focus) {
       const list = [
         { id: 'btn-arcade-replay', label: 'Play Again', onClick: buttonSound(() => { ticked = new Set(results.deckIds); openDecks(); }) },
-        { id: 'btn-arcade-look-again', label: results.again.length ? `Look Again (${results.again.length})` : 'Look Again', onClick: buttonSound(() => sheet.list(results.again).then(() => { if (panel === 'results') screen.focusOn('btn-arcade-look-again'); })) },
+        ...(results.bare ? [] : [{ id: 'btn-arcade-look-again', label: results.again.length ? `Look Again (${results.again.length})` : 'Look Again', onClick: buttonSound(() => sheet.list(results.again).then(() => { if (panel === 'results') screen.focusOn('btn-arcade-look-again'); })) }]),
         { id: 'btn-arcade-game-menu-res', label: 'Title Screen', onClick: buttonSound(() => openTitle({ settled: true }), 'back') },
         { id: 'btn-arcade-done', label: 'Back to PolyKit', onClick: buttonSound(leave, 'back') },
       ];
@@ -763,7 +784,7 @@
       if (scene === 'decks') stepDecks(g, dt);
       if (scene === 'play') stepPlay(g, dt);
       if (scene === 'room') stepRoom(g, dt);
-      if (how) { how.age += dt; desk.drawHow(g, screen, { items, page: how.page, t: clock, age: how.age }); }
+      if (how) { how.age += dt; desk.drawHow(g, screen, { items, page: how.page, t: clock, age: how.age, look: actor.look, met: met.has }); }
       if (waiting?.age > WAIT_MS) desk.drawWaiting(g, screen, 'Getting your cards', clock, title?.colors || parts.titles.titleColors(meta.id));
       if (since < REVEAL_MS && !still()) shade(g, 0, 0, screen.W, screen.H, '#040811', 16 * (1 - since / REVEAL_MS));
     }
@@ -799,7 +820,7 @@
       const empty = board.ready && !playable().length ? (board.failed ? 'PolyKit could not read your decks.' : 'No cards yet. Make a deck in the Study Hub, then come back!') : '';
       const tonight = board.ready && !empty ? board.summary : { text: empty ? '' : 'Counting the cards' };
       const none = board.ready && !empty && !board.rows.length ? ['NO DECK IS CALLED THAT', 'ESC CLEARS THE SEARCH'] : null;
-      desk.drawDecks(g, screen, { ...(board.pets && { title: 'FOR THE EGG' }), rows: board.rows, options: board.options, scroll: board.more, start: board.start, back: board.back, find: board.find, clear: board.clear, none, summary: tonight, saves: prefs.reviews, actor, t: clock, empty });
+      desk.drawDecks(g, screen, { ...(board.pets && { title: 'FOR THE EGG' }), rows: board.rows, options: board.options, scroll: board.more, start: board.start, back: board.back, find: board.find, clear: board.clear, none, summary: tonight, saves: prefs.reviews && !board.bare, off: board.bare, actor, t: clock, empty });
       if (!panel) { const k = desk.kipAt(screen); actor.drawBubble(g, { x: k.x, y: k.y - 82, from: k.x - 70 }, screen.W, -1); }
       overlay(g, parts.titles.titleColors(meta.id), dt);
     }
@@ -965,7 +986,7 @@
       syncFullscreen,
       getCurrentState: () => ({ currentGameId: scene === 'hall' ? null : scene === 'room' || (scene === 'decks' && board?.pets) ? pets.id : meta.id, scene, panel, isPlaying: (scene === 'play' && !run.over) || scene === 'room', isPaused: Boolean(run?.paused) }),
       /** For the checks: where everything is. */
-      get inside() { return { screen, audio, sheet, game, room, results, board, prefs, tips, waiting, items }; },
+      get inside() { return { screen, audio, actor, sheet, game, room, results, board, prefs, tips, met, waiting, items }; },
     };
   }
 

@@ -12,9 +12,8 @@
   const menus = parts.menus;
   const { box, line, blink, score } = menus;
   const { standing } = parts.kiplingRoomView;
-  const { BOSSES, GADGET_IDS, TOOL_IDS, isTool, told } = parts.bounceRules;
+  const { BOSSES, BOSS_IDS, FIRST_BOSSES, FINAL_BOSSES, GADGET_IDS, TOOL_IDS, PAIRS, PAIR_IDS, isTool, isPair, told } = parts.bounceRules;
   const { drawThing, drawTool, drawBadge, drawBoss, COLORS } = parts.bounceView;
-  const { BOSS_ORDER } = parts.bounceScenes;
 
   // ---------------------------------------------------------------- the screen of Bounce Back's cabinet, which plays by itself
   const APART = 32; // from one bulb to the next: twenty of them along the 640 pixels of the city
@@ -150,7 +149,7 @@
    * rows: the deck buttons on it now, each { deck } or { all: true } with `on`. options: { label, value }. summary: lines of
    * chalk about tonight's cards. find: the text field, and clear: the cross that empties it. saves: whether answers count as reviews. more: whether decks are hidden above and below.
    */
-  function drawDecks(g, screen, { title = "TONIGHT'S CARDS", rows, options, start, back, scroll, find, clear, none, summary, saves, actor, t, empty }) {
+  function drawDecks(g, screen, { title = "TONIGHT'S CARDS", rows, options, start, back, scroll, find, clear, none, summary, saves, off = false, actor, t, empty }) {
     const { W, H } = screen;
     const b = boardAt(screen);
     g.rect(0, 0, W, H, '#05060f');
@@ -173,9 +172,9 @@
     if (empty) wrap(empty, 280).forEach((l, i) => at(173, 70 + i * 12, l, { align: 'c' }));
     for (const it of rows) {
       const hot = screen.hot === it.id;
-      const color = hot ? CHALK.hot : it.on ? CHALK.text : CHALK.dim;
+      const color = off ? CHALK.dim : hot ? CHALK.hot : it.on ? CHALK.text : CHALK.dim; // tonight without cards: no deck matters
       if (hot) g.rect(it.x - 3, it.y, it.w + 4, it.h, '#24483f');
-      tick(g, it.x + 2, it.y + 2, it.on, color);
+      tick(g, it.x + 2, it.y + 2, it.on && !off, color);
       draw(g, it.x + 18, it.y + 3, fitted(it.title.toUpperCase(), 180 - (it.paused ? 40 : it.code ? width(it.code, 's') + 10 : 0)), { color });
       if (it.paused || it.code) draw(g, it.x + 196, it.y + 4, it.paused ? 'PAUSED' : it.code, { size: 's', color: CHALK.dim, align: 'r' });
       for (const k of ['due', 'new', 'all']) draw(g, it.x + COLUMNS[k], it.y + 3, String(it.counts[k]), { color: it.counts[k] ? color : CHALK.dim, align: 'r' });
@@ -221,12 +220,13 @@
       ['plain', 'Bolt: 1', 'Always there. Good for bouncing.'],
     ] },
     { title: 'The night', rows: [
-      ['tube', 'Power', 'Points times combo. Fill the tube and the block has light.'],
+      ['tube', 'Power', 'Points times combo, and some for every card you knew. Fill the tube and the block has light.'],
       ['lamps', 'Five cards a block', 'Each lamp is a card. When they are used up, the block has to be lit.'],
-      ['fuse', 'Two fuses', 'A block that stays dark blows one. Without fuses the night is over.'],
-      ['gift', 'One of three', 'After each block you pick an appliance for the wall, or a tool that works all night.'],
+      ['fuse', 'Two fuses', 'A block that stays dark blows one, and without fuses the night is over. Against a last boss, a whole one buys one more spark.'],
+      ['gift', 'Two finds', 'After each block you pick two things: appliances for the wall, or tools for the whole night.'],
     ] },
-    { title: 'Bosses', rows: BOSS_ORDER.map((id) => [id, BOSSES[id].name, `${BOSSES[id].trick}. ${BOSSES[id].hit}.`]) },
+    { title: 'Bosses halfway', rows: FIRST_BOSSES.map((id) => [id, BOSSES[id].name, `${BOSSES[id].trick}. ${BOSSES[id].hit}.`]) },
+    { title: 'Last bosses', rows: FINAL_BOSSES.map((id) => [id, BOSSES[id].name, `${BOSSES[id].trick}. ${BOSSES[id].hit}. ${BOSSES[id].gift}.`]) },
     { title: 'Keys', rows: [
       ['mouse', 'Mouse', 'Click a spot to hang something, move to aim, click to fire. Rest on a bulb to see its card.'],
       ['keys', 'Keyboard', 'Arrows and Enter hang things. Left and right aim, Shift for small steps, Space fires.'],
@@ -240,11 +240,47 @@
     { title: 'Appliances', things: GADGET_IDS.slice(0, 8) },
     { title: 'More appliances', things: GADGET_IDS.slice(8) },
     { title: 'Tools', things: TOOL_IDS },
+    { title: 'Good pairs', things: PAIR_IDS.slice(0, 7) },
+    { title: 'More good pairs', things: PAIR_IDS.slice(7) },
   ];
 
-  function sign(g, kind, x, y, t) {
+  // What nobody has met yet is not given away: a dark shape where that says nothing, and only a question mark for the last bosses.
+  const SECRET = [...BOSS_IDS, ...GADGET_IDS, ...TOOL_IDS, ...PAIR_IDS];
+  /** A row of the book as this player may read it: { id, name, about, known }. met(id): whether it has turned up in a night. */
+  function entry(id, name, about, met) {
+    if (!SECRET.includes(id) || met(id)) return { id, name, about, known: true };
+    return { id, name: '???', about: BOSS_IDS.includes(id) ? 'You have not met this one yet.' : 'Not found yet.', known: false };
+  }
+  /** One page: its title and its entries. */
+  function pageOf(page, met = () => true) {
+    const { title, rows, things } = PAGES[page];
+    return { title, things: Boolean(things), entries: things ? things.map((id) => entry(id, told(id).name, told(id).about, met)) : rows.map(([id, name, about]) => entry(id, name, about, met)) };
+  }
+  const DARK = { fill: '#16283c', edge: '#2f4d6b' };
+  const shapes = new Map();
+  /** The shape of a thing without anything that is in it. */
+  function shape(g, id, x, y, paint) {
+    let c = shapes.get(id);
+    if (!c) {
+      c = canvas(80, 80);
+      const q = c.getContext('2d');
+      paint(new G(q), 40, 40);
+      q.globalCompositeOperation = 'source-in';
+      q.fillStyle = DARK.fill;
+      q.fillRect(0, 0, 80, 80);
+      shapes.set(id, c);
+    }
+    g.img(c, x - 40, y - 40);
+  }
+  function unmet(g, id, x, y, big) {
+    if (FINAL_BOSSES.includes(id)) { g.rr(x - 19, y - 19, 39, 39, 6, DARK.edge); g.rr(x - 18, y - 18, 37, 37, 5, DARK.fill); draw(g, x + 1, y - 10, '?', { color: DARK.edge, align: 'c', scale: 3 }); return; }
+    shape(g, id, x, y, big ? (q, a, b) => drawBoss(q, id, a, b, 0) : isTool(id) ? (q, a, b) => drawTool(q, id, a - 9, b - 9) : (q, a, b) => drawThing(q, id, a, b, false));
+  }
+
+  function sign(g, kind, x, y, t, look) {
     if (['card', 'gold', 'dead', 'plain'].includes(kind)) { if (kind === 'card' || kind === 'gold') pool(g, x, y, 15, '#ee8130', 0.1, 3); drawThing(g, kind, x, y, kind !== 'dead' && kind !== 'plain' && blink(t, 900)); return; }
-    if (BOSS_ORDER.includes(kind)) { drawBoss(g, kind, x, y, blink(t, 700) ? 0 : 2); return; }
+    if (kind === 'kip') { drawMini(g, x, y + 18, { look, t, face: 'tough' }); return; }
+    if (BOSS_IDS.includes(kind)) { drawBoss(g, kind, x, y + ({ moon: -5, sheep: 6 }[kind] || 0), blink(t, 700) ? 0 : 2); return; }
     if (kind === 'spark') { const img = pic('bounce/spark'); pool(g, x, y, 14, '#ffb340', 0.14, 3); if (img) g.x.drawImage(img, (still() ? 0 : Math.floor(t / 40) % 4) * 19, 0, 19, 19, x - 9, y - 9, 19, 19); return; }
     if (kind === 'fuse') { const img = pic('bounce/fuse'); if (img) g.x.drawImage(img, 0, 0, 18, 40, x - 9, y - 20, 18, 40); return; }
     if (kind === 'gift') { drawThing(g, 'toaster', x - 6, y, false); drawBadge(g, 0, x + 5, y - 14); return; }
@@ -259,33 +295,40 @@
     draw(g, x, y - 3, text, { color: COLORS.edge, align: 'c' });
   }
 
-  function drawHow(g, screen, { items, page, t, age }) {
+  /** The two things of a pair, side by side. Before it was found there is only a sign that something is missing here. */
+  function twoOf(g, id, x, y, known) {
+    if (!known) { for (const dx of [-10, 11]) { g.rr(x + dx - 9, y - 9, 19, 19, 4, DARK.edge); g.rr(x + dx - 8, y - 8, 17, 17, 3, DARK.fill); draw(g, x + dx + 1, y - 3, '?', { color: DARK.edge, align: 'c' }); } return; }
+    PAIRS[id].of.forEach((one, i) => { const cx = x + (i ? 11 : -10); if (isTool(one)) drawTool(g, one, cx - 9, y - 9); else drawThing(g, one, cx, y, false); });
+  }
+
+  function drawHow(g, screen, { items, page, t, age, look = {}, met }) {
     tint(g, 0, 0, screen.W, screen.H, COLORS.edge, 0.86 * clamp(age / 140, 0, 1));
     const p = howAt(screen);
     box(g, p.x, p.y, HOW.w, HOW.h, COLORS);
-    const { title, rows, things } = PAGES[page];
+    const { title, things, entries } = pageOf(page, met);
     draw(g, p.x + HOW.w / 2, p.y + 9, title.toUpperCase(), { color: COLORS.hot, edge: COLORS.edge, align: 'c', scale: 2 });
     PAGES.forEach((_, i) => g.rect(p.x + HOW.w / 2 - PAGES.length * 4 + i * 8, p.y + 28, 5, 3, i === page ? COLORS.hot : COLORS.bar));
     if (things) {
-      const tall = Math.floor(164 / Math.ceil(things.length / 2));
-      things.forEach((id, i) => {
+      const tall = Math.floor(164 / Math.ceil(entries.length / 2));
+      entries.forEach(({ id, name, about, known }, i) => {
         const [x, y] = [p.x + 12 + (i % 2) * 202, p.y + 37 + Math.floor(i / 2) * tall];
-        if (isTool(id)) drawTool(g, id, x + 5, y + Math.round(tall / 2) - 9); else drawThing(g, id, x + 14, y + Math.round(tall / 2), !still() && Math.floor(t / 700) % things.length === i);
-        const lines = wrap(told(id).about, 158);
+        const wide = isPair(id) ? 12 : 0;
+        if (wide) twoOf(g, id, x + 20, y + Math.round(tall / 2), known); else if (!known) unmet(g, id, x + 14, y + Math.round(tall / 2), false); else if (isTool(id)) drawTool(g, id, x + 5, y + Math.round(tall / 2) - 9); else drawThing(g, id, x + 14, y + Math.round(tall / 2), !still() && Math.floor(t / 700) % entries.length === i);
+        const lines = wrap(about, 158 - wide);
         const top = y + Math.round((tall - 9 - lines.length * 9) / 2);
-        draw(g, x + 34, top, told(id).name.toUpperCase(), { color: COLORS.hot });
-        lines.forEach((l, k) => draw(g, x + 34, top + 10 + k * 9, l, { color: COLORS.text }));
+        draw(g, x + 34 + wide, top, name.toUpperCase(), { color: known ? COLORS.hot : COLORS.dim });
+        lines.forEach((l, k) => draw(g, x + 34 + wide, top + 10 + k * 9, l, { color: known ? COLORS.text : COLORS.dim }));
       });
     }
     else {
-      const tall = Math.floor(162 / rows.length);
-      rows.forEach(([kind, name, about], i) => {
+      const tall = Math.floor(162 / entries.length);
+      entries.forEach(({ id: kind, name, about, known }, i) => {
         const y = p.y + 38 + i * tall;
         const lines = wrap(about, HOW.w - 96);
         const top = y + Math.round((tall - 12 - lines.length * 10) / 2);
-        sign(g, kind, p.x + 40, y + Math.round(tall / 2), t);
-        draw(g, p.x + 78, top, name.toUpperCase(), { color: COLORS.hot });
-        lines.forEach((l, k) => draw(g, p.x + 78, top + 12 + k * 10, l, { color: COLORS.text }));
+        if (known) sign(g, kind, p.x + 40, y + Math.round(tall / 2), t, look); else unmet(g, kind, p.x + 40, y + Math.round(tall / 2), true);
+        draw(g, p.x + 78, top, name.toUpperCase(), { color: known ? COLORS.hot : COLORS.dim });
+        lines.forEach((l, k) => draw(g, p.x + 78, top + 12 + k * 10, l, { color: known ? COLORS.text : COLORS.dim }));
       });
     }
     for (const it of items) line(g, it, screen, COLORS, t, { align: 'c' });
@@ -311,7 +354,7 @@
     draw(g, Math.round(screen.W / 2 - w / 2) + 12, Math.round(screen.H / 2) - 4, `${text.toUpperCase()}${dots}`, { color: colors.text });
   }
 
-  const api = { FOR_FUN, drawHall, cabinetAt, standAt, ROWS, findAt, clearAt, deckRow, optRow, startAt, backAt, scrollAt, stepAt, kipAt, drawDecks, PAGES, howButton, drawHow, askAt, drawAsk, drawWaiting, HALL };
+  const api = { FOR_FUN, drawHall, cabinetAt, standAt, ROWS, findAt, clearAt, deckRow, optRow, startAt, backAt, scrollAt, stepAt, kipAt, drawDecks, PAGES, pageOf, howButton, drawHow, askAt, drawAsk, drawWaiting, HALL };
   parts.deskScenes = api;
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

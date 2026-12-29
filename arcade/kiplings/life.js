@@ -7,7 +7,7 @@
   'use strict';
   const inNode = typeof module !== 'undefined' && Boolean(module.exports);
   const parts = (root.KipArcadeParts = root.KipArcadeParts || {});
-  const { wild, strangers, child, sparks, nameFor, habitsOf, has, shows, LOOKS, SLOTS, HABIT_IDS } = parts.kiplingGenes;
+  const { wild, strangers, child, sparks, nameFor, habitsOf, has, shows, LOOKS, SLOTS, HABIT_IDS, STARTERS } = parts.kiplingGenes;
   const { ROOMS, ROOM_IDS, KINDS, WEAR } = parts.kiplingRooms;
 
   const WARM = 8; // what an egg needs
@@ -24,6 +24,9 @@
   const KEPT = 3; // days a page is carried, thirty answered cards, unless its card is missed again
   const PHOTOS = 12;
   const VERSION = 1;
+  // The introduction (welcome.js): the first two eggs are not both open yet, and what Kip shows after that.
+  const START = ['eggs', 'play', 'next', 'cards'];
+  const SHELLS = [18, 262]; // the colours of the first two eggs
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   /** Random numbers out of the state: they go on where they were. */
@@ -47,15 +50,25 @@
       v: VERSION, seed: seed | 0, ids: 0, day: 0, cards: 0, clock: 14,
       bits: 12, warmth: 0, threads: 0, sparks: 0, news: 0, dues: 0,
       kips: [], meadow: [], pair: null, wishes: [], eggs: [], rooms: { nest: { things: null, wall: 0, floor: 0 } }, closet: [],
-      letters: [], posts: [], events: [], ticket: 0, ribbons: {}, pages: [], asked: {}, moments: [], tales: 0, last: null, home: null, seen: {}, stored: [],
+      letters: [], gaps: [], post: 0, posts: [], events: [], ticket: 0, ribbons: {}, pages: [], asked: {}, moments: [], tales: 0, last: null, home: null, seen: {}, stored: [], start: START[0],
     };
     const r = dice(s);
-    for (const k of strangers(r, 5)) add(s, { ...k, born: -AGES[2][1] });
-    // the two whose habits are furthest apart are the first pair
-    // the board is not empty on the first day
-    s.pair = [s.kips[0].id, (s.kips.slice(1).find((k) => !habitsOf(k.genes).some((h) => habitsOf(s.kips[0].genes).includes(h))) || s.kips[1]).id];
-    parts.kiplingLetters.fill(s, r);
+    // Two eggs from nowhere, for the player to open. Each has three of the first six habits, so none is missing at home.
+    const habits = [...STARTERS];
+    for (let i = habits.length - 1; i > 0; i -= 1) { const j = Math.floor(r() * (i + 1)); [habits[i], habits[j]] = [habits[j], habits[i]]; }
+    strangers(r, 2).forEach(({ genes }, i) => { const own = { looks: genes.looks, habits: habits.slice(i * 3, i * 3 + 3) }; s.eggs.push({ id: `e${s.ids += 1}`, first: true, a: own, b: own, from: [], names: [], gen: 0, ties: [], mark: { hue: SHELLS[i], sign: null }, sparked: false, spark: null }); });
     return s;
+  }
+  /** Both of the first eggs are open: who was in them is grown at once, they are the pair, and their own egg is half warm. */
+  function settle(s) {
+    if (s.start !== START[0] || s.eggs.some((e) => e.first)) return false;
+    for (const k of s.kips) k.born = Math.min(k.born, s.day - AGES[2][1]);
+    newPair(s);
+    s.start = START[1];
+    s.warmth += WARM / 2;
+    if (s.warmth >= WARM) lay(s, s.last || markOf('')); // somebody who played cards before opening them
+    parts.kiplingLetters.fill(s, dice(s)); // the board is not empty on the first day
+    return true;
   }
   function add(s, more) {
     const k = { id: `k${s.ids += 1}`, name: '', genes: null, room: roomFor(s), born: s.day, meals: 0, bulk: 0, shade: 0, wear: { head: null, neck: null }, mark: null, gen: 0, from: null, learned: null, taught: false, guest: 0, ...more };
@@ -105,7 +118,7 @@
    */
   function answer(s, card, won, now, { note = '' } = {}) {
     const key = `${card.deckId}/${card.cardId}`;
-    const got = { won, warmth: 0, bits: 0, thread: false, spark: false, egg: null, day: false, carried: null, laid: null };
+    const got = { won, warmth: 0, bits: 0, thread: false, spark: false, egg: null, day: false, carried: null, laid: null, mail: false };
     const page = s.pages.find((p) => p.key === key);
     if (won) {
       got.warmth = card.heavy ? 2 : 1;
@@ -118,13 +131,15 @@
       s.warmth += got.warmth;
       s.last = markOf(card.deckId);
       if (card.heavy) { s.grand = (s.grand || 0) + 1; got.grand = true; }
-      if (s.warmth >= WARM && lay(s, card.deckId)) got.egg = s.eggs[s.eggs.length - 1];
+      if (s.warmth >= WARM && lay(s, markOf(card.deckId))) got.egg = s.eggs[s.eggs.length - 1];
       s.asked[key] = now;
     }
+    const hung = s.letters.length;
     got.day = tick(s, key);
+    got.mail = s.letters.length > hung;
     const old = Object.entries(s.asked).filter(([, at]) => now - at > SOON);
     for (const [k] of old) delete s.asked[k];
-    if (!won) got.carried = carry(s, card, key, note);
+    if (!won && s.kips.length) got.carried = carry(s, card, key, note);
     return got;
   }
   /** Somebody takes up the page of a card that was missed. It is only kept if the card is still missed at the end. */
@@ -138,11 +153,11 @@
     return by;
   }
   /** The egg is warm: it is an egg of its own now, with everything that decides what is in it but the last draw. */
-  function lay(s, deckId) {
+  function lay(s, mark) {
     const pair = pairOf(s) || newPair(s);
     if (!pair) return false;
     const ties = tied(s);
-    s.eggs.push({ id: `e${s.ids += 1}`, a: pair[0].genes, b: pair[1].genes, from: pair.map((k) => k.id), names: pair.map((k) => k.name), gen: Math.max(pair[0].gen, pair[1].gen) + 1, ties, mark: markOf(deckId), sparked: s.sparks > 0, spark: null });
+    s.eggs.push({ id: `e${s.ids += 1}`, a: pair[0].genes, b: pair[1].genes, from: pair.map((k) => k.id), names: pair.map((k) => k.name), gen: Math.max(pair[0].gen, pair[1].gen) + 1, ties, mark, sparked: s.sparks > 0, spark: null });
     s.warmth -= WARM;
     s.threads -= ties.length; // a thread without a wish waits for the next egg
     if (s.sparks > 0) s.sparks -= 1;
@@ -164,6 +179,7 @@
     if (s.today.includes(key)) return false;
     s.today.push(key);
     s.cards += 1;
+    parts.kiplingLetters.postman(s);
     if (s.cards < DAY) return false;
     s.cards = 0; s.today = [];
     dawn(s);
@@ -180,8 +196,9 @@
   }
 
   // ---------------------------------------------------------------- opening an egg
-  /** What a spark could put into this egg: three genes nobody at home has. Always the same three for one egg. */
+  /** What a spark could put into this egg: three genes nobody at home has. Always the same three for one egg. For one of the first two it is what its Kipling will love most. */
   function sparksFor(s, egg) {
+    if (egg.first) return egg.a.habits.map((v) => ({ k: 'habit', v }));
     if (!egg.sparked || egg.spark) return [];
     if (!egg.choices) egg.choices = sparks(dice(s), [...s.kips.map((k) => k.genes), egg.a, egg.b]);
     return egg.choices;
@@ -191,12 +208,12 @@
     const egg = s.eggs.find((e) => e.id === id);
     if (!egg || isFull(s)) return null;
     const r = dice(s);
-    const genes = child(r, egg.a, egg.b, egg.ties, spark);
+    const genes = egg.first ? { looks: egg.a.looks, habits: [...egg.a.habits].sort((a, b) => (b === spark?.v) - (a === spark?.v)) } : child(r, egg.a, egg.b, egg.ties, spark);
     s.eggs = s.eggs.filter((e) => e !== egg);
     const taken = names(s);
     let name = nameFor(r, taken);
     for (let i = 0; i < 40 && taken.has(name); i += 1) name = nameFor(r, taken);
-    const k = add(s, { name, genes, room: 'nest', mark: egg.mark, gen: egg.gen, from: egg.from, parents: egg.names });
+    const k = add(s, { name, genes, room: 'nest', ...(!egg.first && { mark: egg.mark, gen: egg.gen, from: egg.from, parents: egg.names }) });
     k.ties = egg.ties;
     // a guest who stayed for an egg goes home
     for (const g of s.kips.filter((o) => o.guest && egg.from.includes(o.id))) g.leaves = true;
@@ -299,12 +316,14 @@
    */
   function restore(data) {
     if (!data || typeof data !== 'object' || !Array.isArray(data.kips)) return null;
-    const s = { ...fresh(1), letters: [], events: [], ...JSON.parse(JSON.stringify(data)) };
+    const s = { ...fresh(1), eggs: [], start: null, letters: [], events: [], ...JSON.parse(JSON.stringify(data)) };
     const num = (v, or = 0, max = 1e9) => (Number.isFinite(v) ? clamp(v, 0, max) : or);
-    for (const f of ['bits', 'warmth', 'threads', 'sparks', 'news', 'dues', 'day', 'cards', 'ticket', 'clock', 'tales']) s[f] = num(s[f]);
+    for (const f of ['bits', 'warmth', 'threads', 'sparks', 'news', 'dues', 'day', 'cards', 'ticket', 'clock', 'tales', 'post']) s[f] = num(s[f]);
     s.seed = Number.isFinite(s.seed) ? s.seed | 0 : 1; s.v = VERSION;
-    for (const f of ['meadow', 'eggs', 'closet', 'letters', 'posts', 'events', 'pages', 'moments', 'wishes', 'stored']) if (!Array.isArray(s[f])) s[f] = [];
+    for (const f of ['meadow', 'eggs', 'closet', 'letters', 'gaps', 'posts', 'events', 'pages', 'moments', 'wishes', 'stored']) if (!Array.isArray(s[f])) s[f] = [];
     for (const f of ['asked', 'seen', 'ribbons', 'rooms']) if (!s[f] || typeof s[f] !== 'object' || Array.isArray(s[f])) s[f] = {};
+    if (!START.includes(s.start)) s.start = null;
+    if (data.start === undefined) s.seen.more = true; // who has played before knows where eggs come from
     const ids = new Set();
     const whole = (k) => {
       if (!isGenes(k?.genes) || typeof k.id !== 'string' || ids.has(k.id)) return false;
@@ -326,7 +345,9 @@
     s.ids = Math.max(num(s.ids), ...[...ids, ...s.eggs.map((e) => e.id)].map((id) => parseInt(id.slice(1), 10) || 0));
     // nobody left that can go on: strangers move in
     const r = dice(s);
-    while (s.kips.filter((k) => canPair(s, k)).length < 2) add(s, { name: nameFor(r, names(s)), genes: wild(r), room: 'nest', born: s.day - AGES[2][1] });
+    if (s.start === START[0] && s.kips.length + s.eggs.filter((e) => e.first).length < 2) s.start = null;
+    if (!s.kips.length) s.pages = [];
+    while (s.start !== START[0] && s.kips.filter((k) => canPair(s, k)).length < 2) add(s, { name: nameFor(r, names(s)), genes: wild(r), room: 'nest', born: s.day - AGES[2][1] });
     for (const p of s.pages) if (!s.kips.some((k) => k.id === p.by)) p.by = s.kips[0].id;
     if (!pairOf(s)) newPair(s);
     if (s.home && !s.kips.some((k) => k.id === s.home)) s.home = null;
@@ -334,7 +355,7 @@
     return s;
   }
 
-  const api = { putAway, KEPT, WARM, DAY, TIES, HOME, MEALS, WISHES, SOON, PAPER, AGES, MEAL, ROOM_IDS, SIGNS, markOf, dice, fresh, find, daysOf, ageOf, formOf, living, isFull, canPair, pairOf, setPair, canWish, wish, tied, answer, dawn, sparksFor, open, hungry, tray, feed, teach, pupils, moveOut, moveIn, canGo, rename, cost, buyRoom, buyThing, buyWear, paint, dress, remember, restore, add, names, shows, lay, stow, take };
+  const api = { putAway, KEPT, WARM, DAY, TIES, HOME, MEALS, START, settle, WISHES, SOON, PAPER, AGES, MEAL, ROOM_IDS, SIGNS, markOf, dice, fresh, find, daysOf, ageOf, formOf, living, isFull, canPair, pairOf, setPair, canWish, wish, tied, answer, dawn, sparksFor, open, hungry, tray, feed, teach, pupils, moveOut, moveIn, canGo, rename, cost, buyRoom, buyThing, buyWear, paint, dress, remember, restore, add, names, shows, lay, stow, take };
   parts.kiplingLife = api;
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

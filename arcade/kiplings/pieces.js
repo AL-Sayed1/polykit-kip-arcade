@@ -101,7 +101,8 @@
   // ---------------------------------------------------------------- one gene, on somebody plain
   const PLAIN = { body: 0, ears: 2, eyes: 1, mouth: 0, tail: 0, coat: 0, colour: 0, second: 0, size: 1, back: 0, top: 0, skin: 0 };
   // Where to look: [large or small, x, y, w, h] in that picture. The face is only clear when it is large.
-  const LOOK_AT = { eyes: [1, 25, 33, 22, 15], mouth: [1, 25, 36, 22, 15], default: [0, 7, 9, 22, 21] };
+  const LOOK_AT = { eyes: [1, 25, 38, 22, 15], mouth: [1, 25, 42, 22, 15], default: [0, 7, 9, 22, 21] };
+  const TEAL = LOOKS.second.indexOf('mint');
   const samples = new Map();
   function sample(gene) {
     const key = `${gene.k}${gene.v}`;
@@ -110,6 +111,7 @@
     const [large, x, y, w, h] = LOOK_AT[gene.k] || LOOK_AT.default;
     const looks = SLOTS.map((slot) => { const v = slot === gene.k ? gene.v : slot === 'ears' && gene.k === 'body' ? 10 : slot === 'coat' && gene.k === 'second' ? LOOKS.coat.indexOf('belly') : PLAIN[slot]; return [v, v]; });
     if (gene.k === 'second' && looks[SLOTS.indexOf('coat')][0] < 0) looks[SLOTS.indexOf('coat')] = [1, 1];
+    if (gene.k === 'eyes' && LOOKS.eyes[gene.v] === 'iris') looks[SLOTS.indexOf('second')] = [TEAL, TEAL]; // its eyes have its second colour, so that has to be one that is seen
     const genes = { looks, habits: ['digger', 'singer', 'shy'] };
     const pose = { ...REST, side: gene.k === 'tail' || gene.k === 'back' ? 1 : 1, t: 0 };
     const n = large ? SIZE : SIZE / 2;
