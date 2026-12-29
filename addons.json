@@ -18,13 +18,23 @@
         "Finish a focus session and Kip picks a game for your break: drop planets into a jam jar, stack late library books, or catch records on the beat.",
         "Then there are the two that ask your own cards. Kiplings are small creatures whose eggs hatch when you know your answers, and Bounce Back is pinball in a city that lost its power.",
         "No streaks, no hunger, no guilt. A week away costs nothing.",
-        "One more thing: the arcade has a secret menu. If you were ever invincible in a certain shooter from 1993, you already know what to type."
+        "One more thing: there's a secret menu. Open Spotlight with Ctrl+K (⌘K on a Mac) and type the cheat code that made you invincible in a certain shooter from 1993. It lets you play any of the games at any moment, no break needed."
       ],
       "pictures": [
         {
           "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-kip-arcade/926bb0f21d2859568ad396fe2783fbdea94c94f4/store/1.webp",
           "sha256": "5370a8c40b9418cdeb971b97d893633f565b3755dc9091c8d611b9d0c6b2c932",
           "caption": "Kiplings: your cards warm their eggs"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-kip-arcade/012054f5efe46b6793397edab108e2a4e5ffb082/store/2.webp",
+          "sha256": "edc66d6b0eba63da744784a5f170a984448c27b688465b56d3fa95106990c24c",
+          "caption": "Finish a focus session, then press Game at the top"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-kip-arcade/012054f5efe46b6793397edab108e2a4e5ffb082/store/3.webp",
+          "sha256": "8486b2ecda0d62961ae55725f819a55591cd1de25df0ec1efb675773bad82333",
+          "caption": "In the Study Hub, press Study Games to play with your own cards"
         },
         {
           "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-kip-arcade/926bb0f21d2859568ad396fe2783fbdea94c94f4/store/2.webp",
@@ -59,6 +69,15 @@
         }
       ],
       "versions": [
+        {
+          "version": "2.1.2",
+          "polykit": "4.3.2",
+          "url": "https://github.com/AL-Sayed1/polykit-kip-arcade/releases/download/kip-arcade-v2.1.2/kip-arcade.pkaddon",
+          "sha256": "d4824e536575802f7110643d4e1930e050bc91e1efd66af416ec51ba527d9d79",
+          "size": 19459625,
+          "date": "2026-12-29",
+          "notes": "- Its page in the Addon Store shows where the Game button and Study Games are.\n- Free play has every game, whatever Kip's level."
+        },
         {
           "version": "2.1.1",
           "polykit": "4.3.2",
