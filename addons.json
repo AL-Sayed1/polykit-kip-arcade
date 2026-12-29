@@ -1,63 +1,117 @@
 {
   "format": 1,
   "name": "Kip's Break Arcade",
+  "repository": "AL-Sayed1/polykit-kip-arcade",
   "addons": [
     {
       "id": "kip-arcade",
       "name": "Kip's Break Arcade",
-      "category": "Games",
-      "summary": "Five pixel-art games for your Pomodoro breaks, from Planet Jam to Lo-Fi Beat Tapper, and two that ask your own Study Hub cards: Kiplings, a burrow of small creatures, and Bounce Back, a pinball game.",
+      "category": "Miscellaneous",
+      "tags": [
+        "Games",
+        "Breaks",
+        "Pixel art",
+        "Flashcards"
+      ],
+      "summary": "Seven pixel games: five for your breaks, two that run on your cards.",
+      "description": [
+        "Finish a focus session and Kip picks a game for your break: drop planets into a jam jar, stack late library books, or catch records on the beat.",
+        "Then there are the two that ask your own cards. Kiplings are small creatures whose eggs hatch when you know your answers, and Bounce Back is pinball in a city that lost its power.",
+        "No streaks, no hunger, no guilt. A week away costs nothing.",
+        "One more thing: the arcade has a secret menu. If you were ever invincible in a certain shooter from 1993, you already know what to type."
+      ],
+      "pictures": [
+        {
+          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-kip-arcade/926bb0f21d2859568ad396fe2783fbdea94c94f4/store/1.webp",
+          "sha256": "5370a8c40b9418cdeb971b97d893633f565b3755dc9091c8d611b9d0c6b2c932",
+          "caption": "Kiplings: your cards warm their eggs"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-kip-arcade/926bb0f21d2859568ad396fe2783fbdea94c94f4/store/2.webp",
+          "sha256": "02a9ad577e5be393bf0d5f621b5b2a91e31a10e012e4e06a8feb44eae5786341",
+          "caption": "Planet Jam: from little Pluto to the Sun"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-kip-arcade/926bb0f21d2859568ad396fe2783fbdea94c94f4/store/3.webp",
+          "sha256": "f50500bdefb8a35ea913ddf90bc29dd73bfe714c0daa8a8b46ca79d14f97809d",
+          "caption": "Lo-Fi Beat Tapper: catch records on the beat"
+        },
+        {
+          "url": "https://raw.githubusercontent.com/AL-Sayed1/polykit-kip-arcade/926bb0f21d2859568ad396fe2783fbdea94c94f4/store/4.webp",
+          "sha256": "8d465e15168bef20cc69dcd6fc2890373aebeef024bd45c731db21fcdc429309",
+          "caption": "Study games ask your own decks"
+        }
+      ],
       "homepage": "https://github.com/AL-Sayed1/polykit-kip-arcade",
       "logo": "data:image/png;base64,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",
       "facts": [
         {
           "id": "main",
-          "title": "Runs code in PolyKit’s background process",
-          "detail": "It can reach your files, the internet and other programs, as PolyKit itself can.",
+          "title": "Works in the background",
+          "detail": "It can reach your files, the internet and other programs, like PolyKit itself.",
           "tone": "strong"
         },
         {
           "id": "window",
-          "title": "Runs in the PolyKit window",
-          "detail": "It can see your PolyKit data and do anything the window can, including installing other addons.",
+          "title": "Works in the PolyKit window",
+          "detail": "It can see and change your notes, cards and tasks, and do anything else PolyKit can.",
           "tone": "strong"
         }
       ],
       "versions": [
         {
+          "version": "2.1.1",
+          "polykit": "4.3.2",
+          "url": "https://github.com/AL-Sayed1/polykit-kip-arcade/releases/download/kip-arcade-v2.1.1/kip-arcade.pkaddon",
+          "sha256": "2170de420b0ebd7bd6295592858d009a62df1ee192fd7f89f23b857962e854f0",
+          "size": 19459917,
+          "date": "2026-12-29",
+          "notes": "- Updating it, switching it off or removing it no longer needs a restart (with PolyKit 4.4.0 or newer)."
+        },
+        {
           "version": "2.1.0",
           "polykit": "4.3.2",
           "url": "https://github.com/AL-Sayed1/polykit-kip-arcade/releases/download/kip-arcade-v2.1.0/kip-arcade.pkaddon",
           "sha256": "18cd43381c9d462a5e9c31b13494209277b466ccab33f6ea314c18edb843b105",
-          "size": 19459806
+          "size": 19459806,
+          "date": "2026-12-28",
+          "notes": "# Kip's Break Arcade 2.1.0\n\nTwo games that ask your own Study Hub cards. **Kiplings** are small creatures that inherit how they look and what they do, and your cards warm their eggs. **Bounce Back** is a pinball game in a city that lost its power.\n\nBoth open from the Study Hub: **Study Games** in the ribbon, or **Play with These Cards** in a deck's menu. It needs **PolyKit 4.3.2** or newer.\n\n## Kiplings\n\n- **Five of them wait in the nest.** Poke them, stroke them, lift them, toss them, and put their things where you want to see something happen. No card is asked until you press **Drill**.\n- **Twelve habits, and they meet.** One digs, one sings from anything high, one carries off everything shiny. What comes of it is not scripted, and the best of it hangs on the wall as a photo.\n- **Cards warm the eggs.** Eight warmth and an egg can be opened. New cards bring sparks, which are looks and habits nobody at home has. Due cards bring threads, which make a wish come true for sure.\n- **A missed card costs nothing.** It comes back in the same drill, and if it is still missed at the end, one of them carries its page around until you win it.\n- **Breed what you want to see.** Twelve genes for looks, some of them very rare, and three habits, one of which stays hidden until something wakes it.\n- **Six rooms**, their furniture, wallpaper and clothes, bought with bits from your cards.\n- **The Odd Olympics:** ten events from the sprint to the turnip pull, and no Kipling is good at all of them.\n- **Letters** from people who are looking for somebody just like yours, and the postcards that follow.\n- **One of them can live on Kip's desk** on Today, where it breathes, looks around and sleeps at night.\n- **No hurry:** no hunger, no illness, no streak. A year away costs nothing. **Save My Kiplings** keeps all of them in a file of your own.\n\n## Bounce Back\n\n- **Know a card and you get a bulb for the wall.** Fire a spark at it, watch it bounce, and light up the street.\n- **Your decks, your choice:** one deck, several or all of them, and only what is due, what is due first, or the whole deck.\n- **Every kind of card works**, also the ones addons add. PolyKit marks what it can, and the game tells you before it starts when some of your cards have to be marked by you.\n- **A missed card comes back** a few cards later. Know it then, and its broken bulb turns to gold.\n- **16 appliances and 10 tools** to build with, one of three after every block, and most appliances can get better.\n- **Three bosses** come up behind the roof and go for your bulbs: the raccoon, the fridge and the moth.\n- **Leave whenever you like.** The night goes on where you left it. The results list the cards you missed, with their answers.\n- Bounce Back is for fun: extra practice for when you want a game and not drills. Do not rely on it to study.\n\n## Good to know\n\n- The addon has a new icon: Kip as an arcade machine.\n- Playing does not change when PolyKit asks your cards. **Save Reviews** turns that on.\n- The five break games open as before, on a break you earned.\n- Removing the addon removes the Kiplings. Save them to a file first if you want to see them again."
         },
         {
           "version": "2.0.0",
           "polykit": "3.1.0",
           "url": "https://github.com/AL-Sayed1/polykit-kip-arcade/releases/download/kip-arcade-v2.0.0/kip-arcade.pkaddon",
           "sha256": "a35014a7a8b7f2c531007403d345779566d7ea7f03de80dd269ded0b1d65be93",
-          "size": 9638032
+          "size": 9638032,
+          "date": "2026-12-27",
+          "notes": "# Kip's Break Arcade 2.0.0\n\nThe arcade is rebuilt from the ground up around the pixel Kip of PolyKit 4.3.0. Everything is drawn in the same pixel art, every game has a title screen of its own, and Kip is in all of them, dressed as he is on your desk.\n\n## New games\n\n- **Planet Jam** replaces Coffee Drop. Drop planets into a jam jar, where they roll, squeeze and stack. Two of the same become the next one up, from little Pluto to the Sun, and one merge can set off a chain.\n- **Overdue** replaces Espresso Cup Shuffle. Stack late library books one tap at a time. What hangs over is cut off, a perfect drop costs nothing, and a streak of them makes the pile wider again.\n\n## Rebuilt games\n\n- **Late to Lecture** runs across a campus that turns from dawn to night, with notes to pick up, points for close calls, and a lecture that keeps moving to another room.\n- **Untangle Kip's Signal** is a wall of old televisions. The picture visibly runs from the dish to Kip, and lighting spare sets on the way is worth points. Later walls bring sets that are bolted down, and storms.\n- **Lo-Fi Beat Tapper** has two songs, and the records you catch are their tune. Miss one and the tune drops out; keep a long streak and everything turns gold. **Hard** has faster runs to play.\n\n## Music and sound\n\n- Every game has its own music, and so does the arcade hall. The sound choice in **Options** and on the pause screen keeps everything, only the effects, or nothing.\n\n## Good to know\n\n- Best scores and choices for Late to Lecture, Untangle Kip's Signal and Lo-Fi Beat Tapper carry over. Coffee Drop and Espresso Cup Shuffle are gone, and so are their best scores. Kip keeps the XP they gave him.\n- The cabinet frames are in Kip's wardrobe, on the **Room** shelf."
         },
         {
           "version": "1.0.2",
           "polykit": "3.1.0",
           "url": "https://github.com/AL-Sayed1/polykit-kip-arcade/releases/download/kip-arcade-v1.0.2/kip-arcade.pkaddon",
           "sha256": "9432abe915bf5e922433d9d11faa3328e3507a6ed86589166cb59d2416c30c7b",
-          "size": 1468202
+          "size": 1468202,
+          "date": "2026-12-27",
+          "notes": "# Kip's Break Arcade 1.0.2\n\n- **Matches Kip's new 4.3.0 looks.** Kip's portraits and cabinet in the arcade now follow his new shell colours (seafoam, butter, midnight, walnut, bubblegum, clear, and gold) and his new grape glass tint.\n- **Updated Help copy.** Help now points to **Kip's wardrobe** on the **Room** shelf for choosing your Break Arcade cabinet frame."
         },
         {
           "version": "1.0.1",
           "polykit": "3.1.0",
           "url": "https://github.com/AL-Sayed1/polykit-kip-arcade/releases/download/kip-arcade-v1.0.1/kip-arcade.pkaddon",
           "sha256": "fdec3a3932e1482146cca7b285dbc8ef78e2384d9e39a2c068a7b1199e754988",
-          "size": 1467527
+          "size": 1467527,
+          "date": "2026-12-26",
+          "notes": "- A game pauses by itself when you switch to another window, so a message or a call does not cost you the run.\n- Espresso Cup Shuffle says how many cups each difficulty really reaches, and that you can press a cup's number to pick it."
         },
         {
           "version": "1.0.0",
           "polykit": "3.1.0",
           "url": "https://github.com/AL-Sayed1/polykit-kip-arcade/releases/download/kip-arcade-v1.0.0/kip-arcade.pkaddon",
           "sha256": "e4d1ef5c7be83587eb04772be4dcd23f17a54c77f8458ba8a5d1d2d29c4c3927",
-          "size": 1467203
+          "size": 1467203,
+          "date": "2026-12-16",
+          "notes": "Kip's Break Arcade as its own addon. The five break games that used to ship inside PolyKit now live here, so they can be updated without a new PolyKit release.\n\nThe arcade has its own logo, shown when you install it, in **Settings → Addons** and as the icon of the downloaded file.\n\n**It needs PolyKit 3.1.0 or newer.**\n\n### Games\n- **Coffee Drop:** drop and merge coffee, from a single bean up to the Golden Grad Cap.\n- **Espresso Cup Shuffle:** follow the Golden Bean as the cups shuffle.\n- **Late to Lecture:** an endless runner past textbooks, warning signs and paper planes.\n- **Lo-Fi Beat Tapper:** tap and hold notes in time with lo-fi chimes. Opens at Kip level 4.\n- **Untangle Kip's Signal:** rotate tiles to power Kip back on before the clock runs out. Opens at Kip level 7.\n\n### On your break\n- Finish a Pomodoro focus session and a green **Game** button shows right after the Pomodoro button, and **Play Break Game** is in the Pomodoro sheet and on the Pomodoro card on Today. Kip draws a game for the break.\n- Break games give Kip XP, and Kip has something to say about your score. When the break ends during a game, Kip tells you.\n- The arcade opens full screen with Kip's CRT zoom-in. Its **Full Screen** button switches to a window over PolyKit and remembers your choice.\n- The cabinet frames are in Kip's **Customize** sheet, on the Studio tab: Mint Phosphor at level 10, Sunset Gold at 15 and Starlight at 18.\n- Scores and XP from the arcade that came with PolyKit 3.0.4 and older do not carry over."
         }
       ]
     }
