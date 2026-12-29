@@ -69,3 +69,7 @@ exports.activate = (api) => {
     return typeof value === 'boolean' ? value : null;
   });
 };
+
+// PolyKit takes back everything activate() added, so nothing is left to stop here. Having this tells PolyKit 4.4 that the
+// addon can be updated, switched off or removed while PolyKit is open.
+exports.deactivate = () => {};
