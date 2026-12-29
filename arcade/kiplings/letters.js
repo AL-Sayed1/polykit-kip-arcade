@@ -88,7 +88,7 @@
     const from = pick(r, free.length ? free : WRITERS).id;
     const roll = r();
     const gift = roll < 0.42 ? { guest: true } : roll < 0.72 ? { wear: pick(r, CLOTHES) } : { bits: 20 + wants.length * 8 };
-    return { id: `l${s.ids += 1}`, from, wants, gift };
+    return { id: Life.nextId(s, 'l'), from, wants, gift };
   }
   const writer = (id) => WRITERS.find((o) => o.id === id) || WRITERS[0];
   /** "Wanted: somebody who glows, with a curly tail." */
@@ -107,7 +107,7 @@
     s.letters.splice(at, 1);
     const { gift } = letter;
     const got = { ...gift, who: k.name, at: writer(letter.from).at, bitsMore: 6 };
-    s.bits += 6 + (gift.bits || 0);
+    Life.earn(s, 6 + (gift.bits || 0));
     if (gift.wear) s.closet.push(gift.wear);
     if (gift.guest) got.guest = invite(s, r, letter.from);
     post(s, k, pick(r, FIRST), { first: true });
@@ -195,7 +195,7 @@
     s.ticket = Math.max(0, s.ticket - 1);
     const k = s.kips.find((o) => o.id === id);
     const got = { bits: [14, 8, 5, 3][place - 1], wear: null };
-    s.bits += got.bits;
+    Life.earn(s, got.bits);
     if (place === 1) {
       s.ribbons[e.ev] = (s.ribbons[e.ev] || 0) + 1;
       if (k) k.ribbons = [...(k.ribbons || []), e.ev].slice(-20);

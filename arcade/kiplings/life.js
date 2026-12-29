@@ -55,10 +55,16 @@
     const r = dice(s);
     // Two eggs from nowhere, for the player to open. Each has three of the first six habits, so none is missing at home.
     const habits = [...STARTERS];
+    const tag = Array.from({ length: 4 }, (_, i) => String.fromCharCode(97 + ((seed >>> (i * 7)) % 26))).join(''); // two new burrows do not mean two eggs by one id
     for (let i = habits.length - 1; i > 0; i -= 1) { const j = Math.floor(r() * (i + 1)); [habits[i], habits[j]] = [habits[j], habits[i]]; }
-    strangers(r, 2).forEach(({ genes }, i) => { const own = { looks: genes.looks, habits: habits.slice(i * 3, i * 3 + 3) }; s.eggs.push({ id: `e${s.ids += 1}`, first: true, a: own, b: own, from: [], names: [], gen: 0, ties: [], mark: { hue: SHELLS[i], sign: null }, sparked: false, spark: null }); });
+    strangers(r, 2).forEach(({ genes }, i) => { const own = { looks: genes.looks, habits: habits.slice(i * 3, i * 3 + 3) }; s.eggs.push({ id: `${nextId(s, 'e')}${tag}`, first: true, a: own, b: own, from: [], names: [], gen: 0, ties: [], mark: { hue: SHELLS[i], sign: null }, sparked: false, spark: null }); });
     return s;
   }
+  /**
+   * A new id. s.me is a short word for this computer (keeper.js sets it, and it is not saved): the same player's burrow goes
+   * on on other computers too, and two that come together must not mean two things by one id (join/kiplings.js).
+   */
+  const nextId = (s, letter) => `${letter}${s.ids += 1}${s.me || ''}`;
   /** Both of the first eggs are open: who was in them is grown at once, they are the pair, and their own egg is half warm. */
   function settle(s) {
     if (s.start !== START[0] || s.eggs.some((e) => e.first)) return false;
@@ -71,7 +77,7 @@
     return true;
   }
   function add(s, more) {
-    const k = { id: `k${s.ids += 1}`, name: '', genes: null, room: roomFor(s), born: s.day, meals: 0, bulk: 0, shade: 0, wear: { head: null, neck: null }, mark: null, gen: 0, from: null, learned: null, taught: false, guest: 0, ...more };
+    const k = { id: nextId(s, 'k'), name: '', genes: null, room: roomFor(s), born: s.day, meals: 0, bulk: 0, shade: 0, wear: { head: null, neck: null }, mark: null, gen: 0, from: null, learned: null, taught: false, guest: 0, ...more };
     s.kips.push(k);
     return k;
   }
@@ -123,7 +129,7 @@
     if (won) {
       got.warmth = card.heavy ? 2 : 1;
       got.bits = 1;
-      s.bits += 1;
+      earn(s, 1);
       const lately = now - (s.asked[key] || 0) < SOON;
       if (card.status === 'new' && !lately) { if ((s.news += 1) % EVERY === 0) { s.sparks += 1; got.spark = true; } }
       if ((card.status === 'due' || card.status === 'learning') && !lately) { if ((s.dues += 1) % EVERY === 0) { s.threads += 1; got.thread = true; } }
@@ -157,7 +163,7 @@
     const pair = pairOf(s) || newPair(s);
     if (!pair) return false;
     const ties = tied(s);
-    s.eggs.push({ id: `e${s.ids += 1}`, a: pair[0].genes, b: pair[1].genes, from: pair.map((k) => k.id), names: pair.map((k) => k.name), gen: Math.max(pair[0].gen, pair[1].gen) + 1, ties, mark, sparked: s.sparks > 0, spark: null });
+    s.eggs.push({ id: nextId(s, 'e'), a: pair[0].genes, b: pair[1].genes, from: pair.map((k) => k.id), names: pair.map((k) => k.name), gen: Math.max(pair[0].gen, pair[1].gen) + 1, ties, mark, sparked: s.sparks > 0, spark: null });
     s.warmth -= WARM;
     s.threads -= ties.length; // a thread without a wish waits for the next egg
     if (s.sparks > 0) s.sparks -= 1;
@@ -213,7 +219,7 @@
     const taken = names(s);
     let name = nameFor(r, taken);
     for (let i = 0; i < 40 && taken.has(name); i += 1) name = nameFor(r, taken);
-    const k = add(s, { name, genes, room: 'nest', ...(!egg.first && { mark: egg.mark, gen: egg.gen, from: egg.from, parents: egg.names }) });
+    const k = add(s, { name, genes, room: 'nest', egg: egg.id, ...(!egg.first && { mark: egg.mark, gen: egg.gen, from: egg.from, parents: egg.names }) });
     k.ties = egg.ties;
     // a guest who stayed for an egg goes home
     for (const g of s.kips.filter((o) => o.guest && egg.from.includes(o.id))) g.leaves = true;
@@ -285,6 +291,12 @@
   function rename(s, id, name) { const k = find(s, id); const clean = String(name || '').replace(/[^\p{L}\p{N} '.]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12); if (!k || !clean) return false; k.name = clean; return true; }
 
   // ---------------------------------------------------------------- bits
+  /** Bits that were spent twice, on two computers at once, are owed (join/kiplings.js): the next ones go there. */
+  function earn(s, n) {
+    const back = Math.min(s.owe || 0, n);
+    if (back === s.owe) delete s.owe; else if (back) s.owe -= back;
+    s.bits += n - back;
+  }
   const pay = (s, price) => { if (s.bits < price) return false; s.bits -= price; return true; };
   function buyRoom(s, id) { if (s.rooms[id] || !ROOMS[id] || !pay(s, cost(id))) return false; s.rooms[id] = { things: null, wall: 0, floor: 0 }; return true; }
   const buyThing = (s, kind) => Boolean(KINDS[kind]?.price) && pay(s, KINDS[kind].price);
@@ -319,6 +331,7 @@
     const s = { ...fresh(1), eggs: [], start: null, letters: [], events: [], ...JSON.parse(JSON.stringify(data)) };
     const num = (v, or = 0, max = 1e9) => (Number.isFinite(v) ? clamp(v, 0, max) : or);
     for (const f of ['bits', 'warmth', 'threads', 'sparks', 'news', 'dues', 'day', 'cards', 'ticket', 'clock', 'tales', 'post']) s[f] = num(s[f]);
+    if (num(s.owe)) s.owe = num(s.owe); else delete s.owe;
     s.seed = Number.isFinite(s.seed) ? s.seed | 0 : 1; s.v = VERSION;
     for (const f of ['meadow', 'eggs', 'closet', 'letters', 'gaps', 'posts', 'events', 'pages', 'moments', 'wishes', 'stored']) if (!Array.isArray(s[f])) s[f] = [];
     for (const f of ['asked', 'seen', 'ribbons', 'rooms']) if (!s[f] || typeof s[f] !== 'object' || Array.isArray(s[f])) s[f] = {};
@@ -355,7 +368,7 @@
     return s;
   }
 
-  const api = { putAway, KEPT, WARM, DAY, TIES, HOME, MEALS, START, settle, WISHES, SOON, PAPER, AGES, MEAL, ROOM_IDS, SIGNS, markOf, dice, fresh, find, daysOf, ageOf, formOf, living, isFull, canPair, pairOf, setPair, canWish, wish, tied, answer, dawn, sparksFor, open, hungry, tray, feed, teach, pupils, moveOut, moveIn, canGo, rename, cost, buyRoom, buyThing, buyWear, paint, dress, remember, restore, add, names, shows, lay, stow, take };
+  const api = { putAway, KEPT, WARM, DAY, TIES, HOME, MEALS, START, settle, WISHES, SOON, PAPER, AGES, MEAL, ROOM_IDS, SIGNS, markOf, dice, fresh, find, daysOf, ageOf, formOf, living, isFull, canPair, pairOf, setPair, canWish, wish, tied, answer, dawn, sparksFor, open, hungry, tray, feed, teach, pupils, moveOut, moveIn, canGo, rename, cost, buyRoom, buyThing, buyWear, paint, dress, remember, restore, add, names, shows, lay, stow, take, nextId, earn };
   parts.kiplingLife = api;
   if (inNode) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

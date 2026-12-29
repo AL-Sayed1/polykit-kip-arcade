@@ -247,6 +247,8 @@ Only through the public addon API. The members it relies on, from PolyKit 3.1.0 
 
 In `api.data`: `kiplings.json`, the whole burrow, and `kiplings.before.json`, as it was before this session wrote for the first time.
 
+**Two computers.** With PolyKit Sync, `join.js` makes one out of what was saved on each (`join/kiplings.js` for the burrow, `join/stats.js` for scores and lists). It is pure and runs without the games. A new field of the burrow, or a new list in `api.storage`, needs its rule there: what is not named is taken from the side that changed it, the newer one if both did. `test/join.test.js` plays both sides at random and joins them, from a lived-in burrow and from a new one with its two closed eggs.
+
 ## Carrying over the arcade that shipped with PolyKit
 
 On its first start (`carriedOver` not set) the addon takes over the full-screen choice through `main.js`. PolyKit 3.1.0 keeps nothing else of the old arcade, so its scores, frame and XP do not carry over.

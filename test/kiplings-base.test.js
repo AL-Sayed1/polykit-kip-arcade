@@ -487,6 +487,8 @@ inWindow('the window that opened them last has them, and nothing is written from
   await w.pass(1500);
   const names = Array.from(life(w).kips, (k) => k.name);
   const got = await w.h.app.api.invoke('kiplings:open', 'another window');
+  assert.match(got.me, /^[a-z]{4}$/, 'this computer has a word of its own for new ids');
+  assert.equal((await w.h.app.api.invoke('kiplings:open', 'another window')).me, got.me, 'and keeps it');
   assert.deepEqual(Array.from(got.save.kips, (k) => k.name), names);
   w.h.emit?.('kiplings:holder', { token: 'another window' });
   await w.pass(500);

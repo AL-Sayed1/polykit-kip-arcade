@@ -125,6 +125,9 @@ PolyKitAddons.register('kip-arcade', async (api) => {
 
   const holders = new Set();
   api.on('kiplings:holder', ({ token } = {}) => { for (const fn of [...holders]) fn(token); });
+  const arrivals = new Set();
+  api.on('kiplings:hold', ({ token } = {}) => { for (const fn of [...arrivals]) fn('hold', token); });
+  api.on('kiplings:arrived', ({ token, save } = {}) => { for (const fn of [...arrivals]) fn('arrived', token, save); });
   const study = {
     decks: () => api.invoke('study:decks'),
     queue: (opts) => api.study.queue(opts),
@@ -139,7 +142,11 @@ PolyKitAddons.register('kip-arcade', async (api) => {
       save: (token, save) => api.invoke('kiplings:save', token, save),
       export: (save) => api.invoke('kiplings:export', save),
       import: () => api.invoke('kiplings:import'),
+      close: (token) => api.invoke('kiplings:close', token),
       onHolder(fn) { holders.add(fn); return () => holders.delete(fn); },
+      /** fn(what, token, save): 'hold', to be answered with held(), and 'arrived'. */
+      onArrive(fn) { arrivals.add(fn); return () => arrivals.delete(fn); },
+      held: (token, ok) => api.invoke('kiplings:held', token, ok),
     },
     kip: kipsRoom,
   };

@@ -14,6 +14,7 @@
   const MOST_THINGS = 26; // in one room
   const EGGS = [[172, 0], [206, 0], [138, 0], [452, 0], [26, 0]]; // where eggs lie in the nest
   const CHUNK = 0.05;
+  const HOLD_MS = 4000; // how long it holds still for the file of another computer at most
   const AWAY = 120; // seconds of an absence that are played forward at most
 
   /** A place for the file when there is none, for the tests and for a PolyKit that could not read it. */
@@ -22,8 +23,9 @@
   /**
    * store: { open(token), save(token, save), onHolder(fn) }, as app/app.js has it. now(): ms. chance(): random numbers for a
    * new burrow. onMoment(moment): something worth a photo happened. onTaken(): another window has the burrow now.
+   * canTake(): whether what was played on another computer may come in now. onArrived(): it has.
    */
-  function createKeeper({ store = nowhere(), now = () => Date.now(), chance = Math.random, onMoment = () => {}, onTaken = () => {} } = {}) {
+  function createKeeper({ store = nowhere(), now = () => Date.now(), chance = Math.random, onMoment = () => {}, onTaken = () => {}, canTake = () => true, onArrived = () => {} } = {}) {
     let s = null;
     const rooms = new Map(); // id -> { w, watch }
     const token = `${Math.floor(now()).toString(36)}-${Math.floor(chance() * 1e9).toString(36)}`;
@@ -32,6 +34,24 @@
     let timer = null;
     let writing = null;
     let idle = 0;
+    let still = null; // held still while the file is another's to write
+    let me = '';
+    const offArrive = store.onArrive?.((what, t, save) => { if (t === token && s && !taken) { if (what === 'hold') hold(); else arrived(save); } });
+    /** Its own word in the state, for new ids (life.js). It is no part of what is saved. */
+    const own = (state) => { if (state) Object.defineProperty(state, 'me', { value: me, configurable: true }); return state; };
+    async function hold() {
+      const ok = canTake() && await flush();
+      if (ok) { clearTimeout(still); still = root.setTimeout(() => go_(), HOLD_MS); }
+      store.held?.(token, Boolean(ok));
+    }
+    function go_() { clearTimeout(still); still = null; if (dirty) { dirty = false; touch(); } }
+    /** What a player would notice, not how the marbles lie. */
+    const gist = (o) => JSON.stringify([o.day, o.cards, o.bits, o.owe || 0, o.threads, o.sparks, o.warmth, o.ticket, o.home, [...o.kips, ...o.meadow].map((k) => [k.id, k.name, k.meals, k.genes.habits, k.learned, k.stay === undefined]).sort(), o.eggs.map((e) => e.id).sort(), Object.keys(o.rooms).sort(), o.closet.length, o.stored.length, o.posts.length, o.letters.map((l) => l.id).sort(), o.gaps.map((g) => g.pin), o.start, o.ribbons, o.pages.map((p) => p.key).sort()]);
+    function arrived(save) {
+      const next = own(Life.restore(save));
+      if (next && gist(next) !== gist(s)) { s = next; build(); dirty = false; onArrived(); }
+      go_();
+    }
     const off = store.onHolder?.((t) => { if (t !== token && s) { taken = true; clearTimeout(timer); onTaken(); } });
 
     // ---------------------------------------------------------------- the rooms
@@ -163,7 +183,7 @@
       return s;
     }
     /** Something has changed: it is saved in a moment. */
-    function touch() { dirty = true; if (!timer && !taken) timer = root.setTimeout(() => { timer = null; flush(); }, SAVE_MS); }
+    function touch() { dirty = true; if (!timer && !taken && !still) timer = root.setTimeout(() => { timer = null; flush(); }, SAVE_MS); }
     /** How long nobody was there since it was last saved, in seconds. Only a little of it is ever played forward. */
     const since = () => (Number.isFinite(s.left) ? Math.max(0, Math.min(AWAY, (now() - s.left) / 1000)) : 0);
     async function flush() {
@@ -179,9 +199,10 @@
       /** Reads the file and opens the burrow. */
       async load() {
         const got = await store.open(token);
+        me = String(got?.me || '');
         s = (got?.save && Life.restore(got.save)) || null;
         const first = !s;
-        s = s || Life.fresh(Math.floor(chance() * 2 ** 31));
+        s = own(s || Life.fresh(Math.floor(chance() * 2 ** 31)));
         const gone = since();
         taken = false;
         build();
@@ -189,10 +210,10 @@
         return { first, away: gone };
       },
       /** Another burrow takes the place of this one: from a file, or a new one. */
-      async replace(save) { const next = Life.restore(save); if (!next) return false; s = next; build(); dirty = true; return flush(); },
+      async replace(save) { const next = Life.restore(save); if (!next) return false; s = own(next); build(); dirty = true; return flush(); },
       build, furnish, refresh, refreshAll, move, eggs, step, wander, away, touch, flush, written, world, whereIs, spec,
       canPut: (id) => world(id).things.filter((t) => !t.fixed && KINDS[t.kind].price).length < MOST_THINGS,
-      close() { off?.(); if (dirty) flush(); clearTimeout(timer); timer = null; },
+      async close() { off?.(); offArrive?.(); clearTimeout(still); still = null; clearTimeout(timer); timer = null; if (s && !taken) { await flush(); await store.close?.(token); } },
       get s() { return s; }, get rooms() { return rooms; }, get taken() { return taken; }, get token() { return token; },
     };
   }
