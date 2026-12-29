@@ -44,8 +44,18 @@
     let left = 0; // when the base was left for a drill
     let gone = false;
     let failed = false;
+    let waited = 0;
 
-    const keeper = createKeeper({ store: host.store, onMoment: (m) => base?.photo(m), onTaken: () => { if (!gone) taken(); } });
+    const keeper = createKeeper({ store: host.store, onMoment: (m) => base?.photo(m), onTaken: () => { if (!gone) taken(); },
+      // What was played on another computer comes in while nothing is going on, and shows at once.
+      canTake: () => !gone && (mode === 'base' ? base.calm : mode === 'load'),
+      onArrived: () => {
+        if (gone || mode !== 'base') return;
+        base.enter({ view: base.view });
+        base.note('What you played on your other computer is here.', 'door');
+        if (keeper.s.owe) base.note(`You spent the same bits on both. The next ${keeper.s.owe} go to that.`, 'bit');
+        changed();
+      } });
     /** One of them as it is drawn outside a room, wherever it lives. */
     function spec(id) {
       const k = Life.find(keeper.s, id);
@@ -134,6 +144,7 @@
         const on = now();
         if (on) { on.draw(g, dtMs / 1000); return; }
         g.rect(0, 0, screen.W, screen.H, INK.edge);
+        if (mode === 'load' && (waited += dtMs) > 500) draw(g, screen.W / 2, screen.H / 2 - 4, 'Looking for your Kiplings...', { color: INK.text, align: 'c' });
         if (mode !== 'taken') return;
         const [x, y] = [Math.round(screen.W / 2), Math.round(screen.H / 2)];
         panel(g, x - 130, y - 40, 260, 86);

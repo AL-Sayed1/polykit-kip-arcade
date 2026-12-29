@@ -58,7 +58,7 @@ test('every tune is here, and nothing else; the layers of a song are as long as 
 
 test('the main process hands over recordings by name, and nothing outside music/', async () => {
   const handlers = {};
-  require('../main.js').activate({ dir: ROOT, ipc: { handle: (name, fn) => { handlers[name] = fn; } }, store: {} });
+  require('../main.js').activate({ dir: ROOT, ipc: { handle: (name, fn) => { handlers[name] = fn; } }, data: {}, store: {} });
   const text = await handlers['music:track']('hall');
   assert.equal(Buffer.from(text, 'base64').toString('latin1', 0, 4), 'OggS');
   for (const bad of ['../addon', 'hall.ogg', '', 'a/b', 'HALL', null, 7, 'nothing_like_it']) await assert.rejects(handlers['music:track'](bad), undefined, String(bad));

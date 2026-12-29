@@ -340,6 +340,8 @@
       },
       leave() { now().leave?.(); panelOf = null; screen.pointer.inside = false; },
       go, open, shut, refresh, note: c.note,
+      /** Nothing is held, open or being looked at closely: the burrow could be read again. */
+      get calm() { return !panelOf && !wait && !keeper.world(room)?.hand.holds; },
       get view() { return name; }, get room() { return room; }, get panel() { return panelOf?.id || null; }, get c() { return c; },
       get hint() { return now().hint; },
       get touch() { return touch; },

@@ -3,10 +3,12 @@
 // 3.0.4 and older), which is then removed from there.
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { randomBytes } = require('node:crypto');
 
 const FILE = 'kiplings.json';
 const BEFORE = 'kiplings.before.json'; // as it was before this session wrote for the first time
 const MOST = 6 * 1024 * 1024;
+const HOLD_MS = 1500; // how long an open burrow has to answer
 
 /**
  * The Kiplings' file. This is the only place that writes it. One window plays at a time: whoever opened the burrow last
@@ -19,8 +21,17 @@ function kiplings(api) {
   const read = () => { const now = api.data.readJson(FILE, null); if (isBurrow(now)) return now; const old = api.data.readJson(BEFORE, null); return isBurrow(old) ? old : null; };
   const names = (win) => (win && !win.isDestroyed?.() ? [win] : []);
 
+  // The same player's other computers (PolyKit 4.4): `me` is a short word for this one, for ids that no other one gives.
+  const word = () => { const old = api.cache?.readJson('me.json', null); if (/^[a-z]{4}$/.test(old)) return old; const made = Array.from(randomBytes(4), (b) => String.fromCharCode(97 + (b % 26))).join(''); return api.cache?.writeJson('me.json', made) ? made : ''; };
+
   api.ipc.handle('kiplings:peek', () => read());
-  api.ipc.handle('kiplings:open', (token) => { holder = String(token); api.emit('kiplings:holder', { token: holder }); return { save: read() }; });
+  api.ipc.handle('kiplings:open', async (token) => {
+    await api.data.newest?.(); // what was played on another computer comes first; without internet it goes on in a moment
+    holder = String(token);
+    api.emit('kiplings:holder', { token: holder });
+    return { save: read(), me: word() };
+  });
+  api.ipc.handle('kiplings:close', (token) => { if (String(token) === holder) holder = null; return { success: true }; });
   api.ipc.handle('kiplings:save', (token, save) => {
     if (String(token) !== holder) return { success: false, taken: true };
     if (!isBurrow(save) || JSON.stringify(save).length > MOST) return { success: false, message: 'This is no burrow' };
@@ -28,6 +39,23 @@ function kiplings(api) {
     const done = api.data.writeJson(FILE, save);
     api.emit('kiplings:saved', {});
     return { success: done };
+  });
+  // What was played on another computer meanwhile (join.js made it one with this). An open burrow is asked first: it saves
+  // what it has, holds still and reads the file again, or says that now is a bad moment.
+  let answer = null;
+  api.ipc.handle('kiplings:held', (token, ok) => { if (String(token) === holder) answer?.(ok === true); return { success: true }; });
+  api.data.onArrive?.(async ({ files }) => {
+    if (!files.includes(FILE)) return undefined;
+    const token = holder;
+    if (token) {
+      let timer = null;
+      const said = await new Promise((resolve) => { answer = resolve; timer = setTimeout(() => resolve(null), HOLD_MS); api.emit('kiplings:hold', { token }); });
+      clearTimeout(timer);
+      answer = null;
+      if (said === false) return false;
+      if (said === null && holder === token) holder = null; // its window is gone
+    }
+    return () => { if (holder) api.emit('kiplings:arrived', { token: holder, save: read() }); api.emit('kiplings:saved', {}); };
   });
   // A copy the player keeps, and one that comes back.
   api.ipc.handle('kiplings:export', async (save) => {
